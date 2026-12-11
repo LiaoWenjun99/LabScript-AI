@@ -53,14 +53,14 @@ describe("HTTP device API", () => {
     assert.doesNotMatch(JSON.stringify(body), /sk-/);
   });
 
-  it("GET /api/devices returns five registry entries with capabilities", async () => {
+  it("GET /api/devices returns six registry entries with capabilities", async () => {
     const response = await fetch(`${baseUrl}/api/devices`);
     assert.equal(response.status, 200);
     const devices = (await response.json()) as Array<Record<string, unknown>>;
-    assert.equal(devices.length, 5);
+    assert.equal(devices.length, 6);
     assert.deepEqual(
       devices.map(({ id }) => id),
-      ["ot2", "flex", "hamilton_star", "hamilton_vantage", "tecan_fluent"]
+      ["ot2", "flex", "hamilton_star", "hamilton_vantage", "tecan_fluent", "biomek_i7"]
     );
     for (const device of devices) {
       assert.equal(typeof device.label, "string");
@@ -70,6 +70,7 @@ describe("HTTP device API", () => {
 
   it("POST /api/session maps registry ids and legacy robot strings identically", async () => {
     const pairs = [
+      ["biomek_i7", "Biomek"],
       ["tecan_fluent", "Tecan"],
       ["hamilton_star", "Hamilton"],
       ["hamilton_vantage", "Vantage"],

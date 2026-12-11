@@ -38,6 +38,7 @@ const LEAK_PATTERNS: RegExp[] = [
   /\bvirtual_deck\b/gi,
   /\bplr_sim\b/gi,
   /\bpyfluent_compile\b/gi,
+  /\bbiomek_compile\b/gi,
   /\bhardware_config\b/gi,
 ];
 

@@ -10,10 +10,12 @@ import {
   knownHamiltonWellUl,
   knownOpentronsWellUl,
   knownTecanWellUl,
+  knownBiomekWellUl,
   assumedCapacityLine,
   OT2_STANDARD_TIP_UL,
   FLEX_STANDARD_TIP_UL,
   TECAN_STANDARD_TIP_UL,
+  BIOMEK_STANDARD_TIP_UL,
   type DeviceProfile,
 } from "../server/src/devices.ts";
 import { inferRobotFromText, isRobotModel, planBackendFor } from "../server/src/session.ts";
@@ -31,11 +33,18 @@ const REQUIRED: Array<keyof DeviceProfile> = [
   "hardwarePreset",
 ];
 
-const IDS = ["ot2", "flex", "hamilton_star", "hamilton_vantage", "tecan_fluent"] as const;
+const IDS = [
+  "ot2",
+  "flex",
+  "hamilton_star",
+  "hamilton_vantage",
+  "tecan_fluent",
+  "biomek_i7",
+] as const;
 
 describe("device registry", () => {
-  it("has five cards with complete fields", () => {
-    assert.equal(DEVICE_REGISTRY.length, 5);
+  it("has six cards with complete fields", () => {
+    assert.equal(DEVICE_REGISTRY.length, 6);
     assert.deepEqual(
       DEVICE_REGISTRY.map((d) => d.id),
       [...IDS]
@@ -108,16 +117,28 @@ describe("device registry", () => {
     assert.deepEqual(fluent.checks, ["virtual_deck", "plr_sim", "pyfluent_compile"]);
     assert.equal(fluent.label, "Tecan Fluent");
     assert.match(fluent.note || "", /FluentControl/);
+    const biomek = deviceForId("biomek_i7")!;
+    assert.equal(biomek.codegen, "plan_ir");
+    assert.equal(biomek.planBackend, "serializing");
+    assert.equal(biomek.animation, false);
+    assert.equal(biomek.artifactExt, ".json");
+    assert.deepEqual(biomek.checks, ["virtual_deck", "biomek_compile"]);
+    assert.equal(biomek.label, "Biomek i7");
+    assert.equal(biomek.legacyRobot, "Biomek");
+    // PyLabRobot has no Biomek backend, so plr_sim must not be claimed.
+    assert.ok(!biomek.checks.includes("plr_sim"));
+    assert.match(biomek.note || "", /Span-8 is not emitted/);
     assert.match(fluent.note || "", /Freedom EVO/);
   });
 
-  it("hardware presets match the moved OT-2 / Flex / Hamilton / Tecan decks", () => {
+  it("hardware presets match the moved OT-2 / Flex / Hamilton / Tecan / Biomek decks", () => {
     assert.deepEqual(Object.keys(HARDWARE_PRESETS), [
       "ot2_p300_standard3",
       "flex_1000_standard3",
       "hamilton_star_standard",
       "hamilton_vantage_standard",
       "tecan_fluent_standard",
+      "biomek_i7_mc96",
     ]);
     assert.equal(HARDWARE_PRESETS.ot2_p300_standard3.leftPipette, "p300_single_gen2");
     assert.equal(HARDWARE_PRESETS.ot2_p300_standard3.deck["1"], "opentrons_96_tiprack_300ul");
@@ -132,6 +153,15 @@ describe("device registry", () => {
     assert.equal(HARDWARE_PRESETS.tecan_fluent_standard.deck["1"], "tecan_diti_200ul_tiprack");
     assert.equal(HARDWARE_PRESETS.tecan_fluent_standard.leftPipette, "fca_1000");
     assert.equal(knownTecanWellUl("tecan_96_wellplate"), 360);
+    // Biomek i7: deck keys are Biomek positions, values are Biomek labware classes.
+    assert.equal(HARDWARE_PRESETS.biomek_i7_mc96.deck.TL1, "BC230");
+    assert.equal(HARDWARE_PRESETS.biomek_i7_mc96.deck.P5, "BCFlat96");
+    assert.equal(HARDWARE_PRESETS.biomek_i7_mc96.leftPipette, "mc96_pod");
+    assert.equal(knownBiomekWellUl("BCFlat96"), 360);
+    assert.equal(knownBiomekWellUl("bcres300"), 300_000);
+    assert.equal(knownBiomekWellUl("BC230"), undefined);
+    assert.equal(knownBiomekWellUl("mystery_plate"), undefined);
+    assert.equal(BIOMEK_STANDARD_TIP_UL, 230);
     assert.equal(knownTecanWellUl("nest_12_reservoir_15ml"), 15_000);
     assert.equal(knownTecanWellUl("TECAN_96_WELLPLATE"), 360);
     assert.equal(TECAN_STANDARD_TIP_UL, 200);

@@ -1,7 +1,7 @@
 import { isPlanCodegen, isPythonCodegen } from "./devices";
 import type { RobotModel, SessionSnapshot } from "./types";
 
-export type DownloadKind = "sop" | "python" | "plan" | "gwl" | "plr";
+export type DownloadKind = "sop" | "python" | "plan" | "gwl" | "plr" | "method";
 
 export const DOWNLOAD_LABELS: Record<DownloadKind, string> = {
   sop: "SOP",
@@ -9,6 +9,7 @@ export const DOWNLOAD_LABELS: Record<DownloadKind, string> = {
   plan: "Steps",
   gwl: "Fluent worklist",
   plr: "Robot script",
+  method: "Biomek method",
 };
 
 export interface PlanStepLike {
@@ -69,12 +70,15 @@ export function downloadHint(kind: DownloadKind, robot?: RobotModel | null): str
   if (kind === "sop") return "Human-readable protocol write-up";
   if (kind === "python") return "Run with opentrons_simulate or upload to OT App";
   if (kind === "gwl") return "Import into FluentControl via Load Worklist";
+  if (kind === "method")
+    return "Biomek Method JSON — review in Biomek Software before running";
   if (kind === "plr") {
     if (robot === "Hamilton") return "Runnable script — run on the STAR-connected PC";
     return "Runnable script — run on the Vantage-connected PC";
   }
   if (robot === "Hamilton" || robot === "Vantage") return "Step table alongside the robot script";
   if (robot === "Tecan") return "Step table alongside the Fluent worklist";
+  if (robot === "Biomek") return "Step table alongside the Biomek method";
   return "Step table as JSON";
 }
 
@@ -90,6 +94,7 @@ export function downloadable(session: DownloadSource): DownloadKind[] {
   const allowPlan = !robot || planDevice || (pythonDevice && !session.code?.trim());
   const allowGwl = !robot || robot === "Tecan";
   const allowPlr = !robot || robot === "Hamilton" || robot === "Vantage";
+  const allowMethod = !robot || robot === "Biomek";
 
   const out: DownloadKind[] = [];
   if (session.sop?.trim()) out.push("sop");
@@ -97,6 +102,7 @@ export function downloadable(session: DownloadSource): DownloadKind[] {
   if (allowPlan && session.plan && typeof session.plan === "object") out.push("plan");
   if (allowGwl && session.artifacts?.worklistGwl?.trim()) out.push("gwl");
   if (allowPlr && session.artifacts?.hamiltonScript?.trim()) out.push("plr");
+  if (allowMethod && session.artifacts?.biomekMethodJson?.trim()) out.push("method");
   return out;
 }
 

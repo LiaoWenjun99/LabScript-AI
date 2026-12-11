@@ -42,6 +42,14 @@ export const DEVICE_CARDS: DeviceCard[] = [
     animation: false,
     blurb: "Downloadable worklist",
   },
+  {
+    id: "biomek_i7",
+    label: "Biomek i7",
+    legacyRobot: "Biomek",
+    codegen: "plan_ir",
+    animation: false,
+    blurb: "Downloadable method",
+  },
 ];
 
 export function deviceByRobot(robot: RobotModel | null | undefined): DeviceCard | undefined {

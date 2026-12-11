@@ -1,5 +1,11 @@
-export type DeviceId = "ot2" | "flex" | "hamilton_star" | "hamilton_vantage" | "tecan_fluent";
-export type RobotModel = "OT-2" | "Flex" | "Hamilton" | "Vantage" | "Tecan";
+export type DeviceId =
+  | "ot2"
+  | "flex"
+  | "hamilton_star"
+  | "hamilton_vantage"
+  | "tecan_fluent"
+  | "biomek_i7";
+export type RobotModel = "OT-2" | "Flex" | "Hamilton" | "Vantage" | "Tecan" | "Biomek";
 export type HamiltonFamily = "star" | "vantage";
 export type PlanBackend = "serializing" | "hamilton" | "ot2" | "tecan_evo" | "tecan_fluent" | "auto";
 export type CodegenKind = "opentrons_python" | "plan_ir";
@@ -58,6 +64,45 @@ const HAMILTON_HW = {
     "3": "nest_12_reservoir_15ml",
   },
 } as const satisfies HardwarePresetBody;
+
+/**
+ * Biomek i7, Multichannel (MC96) pod. Deck keys are Biomek position names and the values
+ * are Biomek labware class names, not Opentrons labware ids — the i-Series names its own
+ * consumables. Positions come from the deckLayouts sample in becls/biomek-software-web-api,
+ * which labels itself "Illustrative, not a literal export."
+ */
+const BIOMEK_HW = {
+  leftPipette: "mc96_pod",
+  rightPipette: "None",
+  apiVersion: "",
+  deck: {
+    TL1: "BC230",
+    P1: "BCRes300",
+    P5: "BCFlat96",
+  },
+} as const satisfies HardwarePresetBody;
+
+/**
+ * Per-well µL for Biomek i-Series labware classes. Typical values for the class, NOT figures
+ * from a vendor drawing — correct them against the real consumables before trusting a capacity
+ * result. Unknown names stay unknown.
+ */
+export const BIOMEK_STANDARD_WELL_UL: Record<string, number> = {
+  bcflat96: 360,
+  bcpcr96: 200,
+  bcres300: 300_000,
+};
+
+/** BC230 tip box -> 230 µL tips. The MC96 pod carries 96 of them. */
+export const BIOMEK_STANDARD_TIP_UL = 230;
+
+export function knownBiomekWellUl(labware: string | undefined): number | undefined {
+  if (!labware) return undefined;
+  const n = labware.trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(BIOMEK_STANDARD_WELL_UL, n)
+    ? BIOMEK_STANDARD_WELL_UL[n]
+    : undefined;
+}
 
 /** Per-well µL for Hamilton STAR standard-deck labware. Unknown names stay unknown. */
 export const HAMILTON_STANDARD_WELL_UL: Record<string, number> = {
@@ -173,6 +218,7 @@ export const HARDWARE_PRESETS = {
   hamilton_star_standard: HAMILTON_HW,
   hamilton_vantage_standard: HAMILTON_HW,
   tecan_fluent_standard: TECAN_HW,
+  biomek_i7_mc96: BIOMEK_HW,
 } as const;
 
 export type HardwarePresetId = keyof typeof HARDWARE_PRESETS;
@@ -239,6 +285,21 @@ export const DEVICE_REGISTRY: DeviceProfile[] = [
     hardwarePreset: { id: "tecan_fluent_standard", ...TECAN_HW },
     note: "Simulation reuses Freedom EVO deck geometry (200 µL tips). The download is a FluentControl worklist, not EVOware.",
   },
+  {
+    id: "biomek_i7",
+    label: "Biomek i7",
+    aliases: [/\bbiomek\b/, /\bi-?7\b/],
+    legacyRobot: "Biomek",
+    codegen: "plan_ir",
+    // PyLabRobot has no Biomek backend, so the plan is lowered generically and plr_sim
+    // is deliberately NOT in checks below — only the Biomek compiler speaks i-Series.
+    planBackend: "serializing",
+    checks: ["virtual_deck", "biomek_compile"],
+    animation: false,
+    artifactExt: ".json",
+    hardwarePreset: { id: "biomek_i7_mc96", ...BIOMEK_HW },
+    note: "Multichannel (MC96) pod only: a 96-tip head addresses whole columns, so a per-well plan compiles with warnings, not silently. Span-8 is not emitted. The download is a Biomek Method JSON, not a .bmf saved by Biomek Software.",
+  },
 ];
 
 export function deviceForId(id: string): DeviceProfile | undefined {
@@ -277,6 +338,10 @@ export function hamiltonFamily(robotOrId: string | undefined): HamiltonFamily | 
 
 export function usesHamiltonCompile(robotOrId: string | undefined): boolean {
   return hamiltonFamily(robotOrId) != null;
+}
+
+export function usesBiomekCompile(robotOrId: string | undefined): boolean {
+  return deviceFor(robotOrId)?.id === "biomek_i7";
 }
 
 export const ROBOT_PRESET = Object.fromEntries(

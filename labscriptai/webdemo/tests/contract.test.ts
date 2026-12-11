@@ -32,6 +32,9 @@ describe("demo contract lock", () => {
     assert.match(devices, /tecan_fluent/);
     assert.match(devices, /pyfluent_compile/);
     assert.match(devices, /artifactExt: "\.gwl"/);
+    assert.match(devices, /biomek_i7/);
+    assert.match(devices, /biomek_compile/);
+    assert.match(devices, /artifactExt: "\.json"/);
     assert.doesNotMatch(devices, /compiler pending \(R4\)/);
     assert.match(devices, /diti/);
 
@@ -43,6 +46,8 @@ describe("demo contract lock", () => {
     assert.match(backend, /compile_fluent\.py/);
     assert.match(backend, /runHamiltonCompile/);
     assert.match(backend, /compile_hamilton\.py/);
+    assert.match(backend, /runBiomekCompile/);
+    assert.match(backend, /compile_biomek\.py/);
     assert.match(backend, /eval_plan\.py/);
 
     assert.match(read("server/src/tools.ts"), /reviewIntent\(session\)/);

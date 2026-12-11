@@ -1,4 +1,4 @@
-export type RobotModel = "OT-2" | "Flex" | "Hamilton" | "Vantage" | "Tecan";
+export type RobotModel = "OT-2" | "Flex" | "Hamilton" | "Vantage" | "Tecan" | "Biomek";
 export type CodegenKind = "opentrons_python" | "plan_ir";
 
 export interface DeviceCard {
@@ -91,6 +91,7 @@ export interface SessionSnapshot {
     worklistGwl?: string;
     scriptXml?: string;
     hamiltonScript?: string;
+    biomekMethodJson?: string;
   } | null;
   checks: ChecksResult | null;
   fab: { lit: boolean };

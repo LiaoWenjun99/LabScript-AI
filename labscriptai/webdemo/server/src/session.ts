@@ -40,6 +40,7 @@ export function goalMentionsPcr(...texts: Array<string | undefined>): boolean {
 function plateSlotFor(robot: RobotModel | undefined): string | undefined {
   if (robot === "OT-2" || robot === "Hamilton" || robot === "Vantage" || robot === "Tecan") return "2";
   if (robot === "Flex") return "D2";
+  if (robot === "Biomek") return "P5";
   return undefined;
 }
 

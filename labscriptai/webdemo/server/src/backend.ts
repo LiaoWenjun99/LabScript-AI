@@ -3,7 +3,12 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { assertLocalBackend, loadDemoEnv } from "./env.ts";
-import { usesFluentCompile, usesHamiltonCompile, hamiltonFamily } from "./devices.ts";
+import {
+  usesFluentCompile,
+  usesHamiltonCompile,
+  usesBiomekCompile,
+  hamiltonFamily,
+} from "./devices.ts";
 import {
   emptyStatepass,
   inspectAnalyze,
@@ -541,6 +546,7 @@ export interface SessionArtifacts {
   worklistGwl?: string;
   scriptXml?: string;
   hamiltonScript?: string;
+  biomekMethodJson?: string;
 }
 
 export type FluentCompileOk = {
@@ -837,6 +843,115 @@ export async function attachHamiltonCompile(
   return { checks };
 }
 
+export type BiomekCompileOk = {
+  ok: true;
+  method_json: string;
+  command_count: number;
+  warnings: string[];
+};
+
+export type BiomekCompileFail = {
+  ok: false;
+  stage: string;
+  error: string;
+  hint: string;
+};
+
+export type BiomekCompileResult = BiomekCompileOk | BiomekCompileFail;
+
+function biomekFail(stage: string, error: string, hint: string): BiomekCompileFail {
+  return { ok: false, stage, error, hint };
+}
+
+export function parseBiomekCompileStdout(
+  stdout: string,
+  failReason?: { timedOut?: boolean; spawnError?: string }
+): BiomekCompileResult {
+  if (failReason?.timedOut) {
+    return biomekFail("internal", "Biomek compiler timed out.", "Retry, or shorten the plan.");
+  }
+  if (failReason?.spawnError) {
+    return biomekFail(
+      "internal",
+      "Biomek compiler did not start.",
+      "Confirm python3 can run python/compile_biomek.py."
+    );
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(stdout) as Record<string, unknown>;
+  } catch {
+    return biomekFail("internal", "Biomek compiler returned invalid JSON.", "Retry the check.");
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return biomekFail("internal", "Biomek compiler returned invalid JSON.", "Retry the check.");
+  }
+  if (parsed.ok === true) {
+    const method = typeof parsed.method_json === "string" ? parsed.method_json : "";
+    if (!method.trim()) {
+      return biomekFail("internal", "Biomek compiler returned no method.", "Retry the check.");
+    }
+    const count =
+      typeof parsed.command_count === "number" && Number.isFinite(parsed.command_count)
+        ? parsed.command_count
+        : 0;
+    return { ok: true, method_json: method, command_count: count, warnings: asStringList(parsed.warnings) };
+  }
+  const stage = typeof parsed.stage === "string" && parsed.stage.trim() ? parsed.stage : "internal";
+  const error =
+    typeof parsed.error === "string" && parsed.error.trim()
+      ? parsed.error
+      : "Biomek compiler rejected the plan.";
+  const hint =
+    typeof parsed.hint === "string" && parsed.hint.trim()
+      ? parsed.hint
+      : "Fix the plan and run checks again.";
+  return biomekFail(stage, error, hint);
+}
+
+export async function runBiomekCompile(
+  plan: Record<string, unknown>,
+  spawnFn: StdinJsonSpawn = spawnStdinJson,
+  pod: "mc96" = "mc96"
+): Promise<BiomekCompileResult> {
+  const env = loadDemoEnv();
+  const script = path.join(env.webdemoRoot, "python", "compile_biomek.py");
+  try {
+    const result = await spawnFn({
+      argv: [env.python, script, "--pod", pod],
+      stdin: JSON.stringify(plan),
+      timeoutMs: FLUENT_COMPILE_MS,
+      env: { ...process.env, PYTHONPATH: env.repoRoot },
+    });
+    return parseBiomekCompileStdout(result.stdout, result);
+  } catch {
+    return biomekFail("internal", "Biomek compiler did not start.", "Retry the check.");
+  }
+}
+
+/**
+ * Gift translator, same shape as attachHamiltonCompile: never changes FAB/status, and the
+ * method is stored only once the plan checks already passed. The compiler's own warnings
+ * (MC96 column semantics, capacity caveats) ride along on the compile result.
+ */
+export async function attachBiomekCompile(
+  checks: ChecksResult,
+  plan: Record<string, unknown>,
+  robot?: string,
+  compileFn?: (plan: Record<string, unknown>) => Promise<BiomekCompileResult>
+): Promise<{ checks: ChecksResult; artifacts?: SessionArtifacts }> {
+  if (!usesBiomekCompile(robot) || checks.status !== "pass") return { checks };
+  const run = compileFn ?? ((next) => runBiomekCompile(next, spawnStdinJson, "mc96"));
+  let compiled: BiomekCompileResult;
+  try {
+    compiled = await run(plan);
+  } catch {
+    return { checks };
+  }
+  if (compiled.ok) return { checks, artifacts: { biomekMethodJson: compiled.method_json } };
+  return { checks };
+}
+
 export async function runPlanChecks(
   plan: Record<string, unknown>,
   userIntent = "",
@@ -844,6 +959,7 @@ export async function runPlanChecks(
     robot?: string;
     compileFn?: (plan: Record<string, unknown>) => Promise<FluentCompileResult>;
     hamiltonCompileFn?: (plan: Record<string, unknown>) => Promise<HamiltonCompileResult>;
+    biomekCompileFn?: (plan: Record<string, unknown>) => Promise<BiomekCompileResult>;
   }
 ): Promise<{
   checks: ChecksResult;
@@ -872,9 +988,10 @@ export async function runPlanChecks(
   );
   const fluent = await attachFluentCompile(checks, outPlan, opts?.robot, opts?.compileFn);
   const ham = await attachHamiltonCompile(fluent.checks, outPlan, opts?.robot, opts?.hamiltonCompileFn);
+  const biomek = await attachBiomekCompile(ham.checks, outPlan, opts?.robot, opts?.biomekCompileFn);
   return {
-    checks: ham.checks,
-    artifacts: ham.artifacts ?? fluent.artifacts,
+    checks: biomek.checks,
+    artifacts: biomek.artifacts ?? ham.artifacts ?? fluent.artifacts,
     plan: outPlan,
   };
 }
