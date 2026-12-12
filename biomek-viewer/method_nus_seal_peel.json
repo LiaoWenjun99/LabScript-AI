@@ -1,0 +1,358 @@
+{
+ "format": "Biomek Method",
+ "formatVersion": "1.0",
+ "author": "LabscriptAI",
+ "description": "NUS cell: fill an assay plate from a media reservoir, seal it, hold, peel, return",
+ "_extensions": {
+  "note": "CORRECTION. An earlier version of this file said Move Labware was not a Beckman step type. That was wrong: Beckman's Biomek Software Reference Manual documents Move Labware as a native i-Series step that relocates labware from one DECK POSITION to another, using the instrument's own gripper. What is NOT native is what this method does with it - naming an off-deck DEVICE as the destination, which a workcell scheduler (SAMI EX or a Biomek device driver) performs with the PF400 on the rail, not a method file. So the step type is Beckman's; the off-deck destination and the Device Operation step are ours.",
+  "stepTypes": {
+   "Move Labware": "NATIVE for deck -> deck (i7 gripper). EXTENDED here to allow a device as the destination, which is the PF400's job and is scheduler territory.",
+   "Device Operation": "Not confirmed as a Beckman step type in any source we have. Treat as ours."
+  },
+  "movers": {
+   "i7 gripper": "moves labware between deck positions of the Biomek itself",
+   "PF400": "Brooks PreciseFlex 400 on the rail; carries labware off the deck to the sealer, peeler and the two unidentified units"
+  },
+  "workcell": "workcell_nus.json"
+ },
+ "steps": [
+  {
+   "stepType": "Start",
+   "parameters": {
+    "bitmap": "OStepUI.ocx,START",
+    "let": {},
+    "weak": {},
+    "prompt": {}
+   }
+  },
+  {
+   "stepType": "Instrument Setup",
+   "parameters": {
+    "barcodeInput?": false,
+    "layout": "Multichannel",
+    "deckItems": {
+     "p1": [
+      {
+       "_biomekType": "labware",
+       "class": "LabwareClasses\\BCRes300",
+       "volumeType": "Known",
+       "properties": {
+        "name": "MediaReservoir"
+       },
+       "evalAmounts": {
+        "_biomekType": "comArray",
+        "arraySubtype": "variant",
+        "values": [
+         120000.0
+        ]
+       }
+      }
+     ],
+     "p5": [
+      {
+       "_biomekType": "labware",
+       "class": "LabwareClasses\\BCFlat96",
+       "volumeType": "Known",
+       "properties": {
+        "name": "AssayPlate"
+       },
+       "evalAmounts": {
+        "_biomekType": "comArray",
+        "arraySubtype": "variant",
+        "values": [
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "tL1": [
+      {
+       "_biomekType": "labware",
+       "class": "LabwareClasses\\BC230",
+       "tipType": "BC230",
+       "properties": {
+        "name": "BC230Box"
+       },
+       "evalAmounts": {
+        "_biomekType": "comArray",
+        "arraySubtype": "variant",
+        "values": []
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "stepType": "Multichannel Load Tips",
+   "parameters": {
+    "pod": "Pod1",
+    "tips": "BC230"
+   }
+  },
+  {
+   "stepType": "Multichannel Aspirate",
+   "parameters": {
+    "operation": "Aspirate",
+    "pod": "Pod1",
+    "location": "MediaReservoir",
+    "labwareClass": "BCRes300",
+    "liquidtype": "Well Contents",
+    "volume": 150,
+    "selectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    },
+    "useExpression": false,
+    "sectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "stepType": "Multichannel Dispense",
+   "parameters": {
+    "operation": "Dispense",
+    "pod": "Pod1",
+    "location": "AssayPlate",
+    "labwareClass": "BCFlat96",
+    "liquidtype": "Tip Contents",
+    "volume": 150,
+    "selectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    },
+    "useExpression": false,
+    "sectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "stepType": "Multichannel Mix",
+   "parameters": {
+    "operation": "Mix",
+    "pod": "Pod1",
+    "location": "AssayPlate",
+    "labwareClass": "BCFlat96",
+    "liquidtype": "Well Contents",
+    "volume": 75,
+    "selectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    },
+    "useExpression": false,
+    "sectionInfo": {
+     "_biomekType": "comArray",
+     "arraySubtype": "integer",
+     "values": [
+      1
+     ]
+    },
+    "mixCount": 3
+   }
+  },
+  {
+   "stepType": "Multichannel Unload Tips",
+   "parameters": {
+    "pod": "Pod1"
+   }
+  },
+  {
+   "stepType": "Move Labware",
+   "_extension": "off-deck destination: the Move Labware STEP is native Beckman, but a device as the destination is scheduler/PF400 territory, not a method file",
+   "parameters": {
+    "device": "pf400",
+    "labware": "AssayPlate",
+    "to": {
+     "device": "sealer"
+    },
+    "comment": "hand the filled plate to the heat sealer"
+   }
+  },
+  {
+   "stepType": "Device Operation",
+   "_extension": "ours: not confirmed as a Beckman step type in any source we have",
+   "parameters": {
+    "device": "sealer",
+    "operation": "seal",
+    "seconds": 26.0,
+    "comment": "apply the heat seal"
+   }
+  },
+  {
+   "stepType": "Move Labware",
+   "_extension": "off-deck destination: the Move Labware STEP is native Beckman, but a device as the destination is scheduler/PF400 territory, not a method file",
+   "parameters": {
+    "device": "pf400",
+    "labware": "AssayPlate",
+    "to": {
+     "device": "green_unit"
+    },
+    "comment": "park in the lidded unit for the hold"
+   }
+  },
+  {
+   "stepType": "Device Operation",
+   "_extension": "ours: not confirmed as a Beckman step type in any source we have",
+   "parameters": {
+    "device": "green_unit",
+    "operation": "hold",
+    "seconds": 45.0,
+    "comment": "timed hold only — the 3D model does not identify this instrument"
+   }
+  },
+  {
+   "stepType": "Move Labware",
+   "_extension": "off-deck destination: the Move Labware STEP is native Beckman, but a device as the destination is scheduler/PF400 territory, not a method file",
+   "parameters": {
+    "device": "pf400",
+    "labware": "AssayPlate",
+    "to": {
+     "device": "peeler"
+    },
+    "comment": "take the sealed plate to the peeler"
+   }
+  },
+  {
+   "stepType": "Device Operation",
+   "_extension": "ours: not confirmed as a Beckman step type in any source we have",
+   "parameters": {
+    "device": "peeler",
+    "operation": "peel",
+    "seconds": 18.0,
+    "comment": "strip the seal"
+   }
+  },
+  {
+   "stepType": "Move Labware",
+   "_extension": "native Beckman Move Labware (deck -> deck, i7 gripper)",
+   "parameters": {
+    "device": "pf400",
+    "labware": "AssayPlate",
+    "to": {
+     "position": "p5"
+    },
+    "comment": "return the open plate to the deck"
+   }
+  },
+  {
+   "stepType": "Finish",
+   "parameters": {
+    "bitmap": "OStepUI.ocx,FINISH"
+   }
+  }
+ ]
+}

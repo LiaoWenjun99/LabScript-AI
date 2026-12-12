@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Biomek i7 deck replay — proof of concept</title>
+<style>
+  :root { --bg:#14181d; --panel:#1c222a; --line:#2b333d; --fg:#e6ebf1; --mut:#8e9bab;
+          --src:#38bdf8; --dst:#fbbf24; --tip:#34d399; --wash:#60a5fa; --trash:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100vh; display:flex; background:var(--bg); color:var(--fg);
+         font:13px/1.5 ui-sans-serif,system-ui,"Segoe UI",sans-serif; overflow:hidden; }
+  #stage { flex:1; position:relative; min-width:0; }
+  #canvas { width:100%; height:100%; display:block; }
+  #hud { position:absolute; left:14px; top:12px; pointer-events:none; }
+  #hud h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:.2px; }
+  #hud p { margin:2px 0 0; color:var(--mut); font-size:11.5px; }
+  #side { width:330px; border-left:1px solid var(--line); background:var(--panel);
+          display:flex; flex-direction:column; }
+  #side header { padding:12px 14px; border-bottom:1px solid var(--line); }
+  #side header b { font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--mut); }
+  #steps { flex:1; overflow-y:auto; }
+  .step { padding:7px 14px; border-bottom:1px solid #232a33; cursor:pointer; display:flex; gap:9px; }
+  .step:hover { background:#222a34; }
+  .step.on { background:#2a3340; box-shadow:inset 3px 0 0 var(--dst); }
+  .step .i { color:var(--mut); font-variant-numeric:tabular-nums; min-width:20px; }
+  .step .k { font-weight:600; }
+  .step .d { color:var(--mut); font-size:11.5px; }
+  #transport { padding:11px 14px; border-top:1px solid var(--line); display:flex;
+               align-items:center; gap:10px; }
+  button { background:#2c3642; color:var(--fg); border:1px solid #3a4654; border-radius:6px;
+           padding:6px 13px; cursor:pointer; font:inherit; }
+  button:hover { background:#36424f; }
+  #scrub { flex:1; }
+  #clock { color:var(--mut); font-variant-numeric:tabular-nums; min-width:62px; text-align:right; }
+  #viewpick { padding:8px 14px; border-top:1px solid var(--line); color:var(--mut);
+              font-size:11.5px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  #viewpick select { background:#2c3642; color:var(--fg); border:1px solid #3a4654;
+                     border-radius:6px; padding:4px 7px; font:inherit; }
+  #viewpick button { padding:4px 9px; font-size:11.5px; }
+  #viewnote { color:var(--mut); font-size:11px; }
+  #legend { padding:9px 14px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap;
+            gap:5px 13px; color:var(--mut); font-size:11.5px; }
+  #legend i { width:9px; height:9px; border-radius:2px; display:inline-block; margin-right:5px; }
+  .badge { float:right; font-size:10.5px; font-weight:700; letter-spacing:.5px;
+           padding:2px 8px; border-radius:99px; text-transform:uppercase; }
+  .badge.pass { background:#14532d; color:#86efac; }
+  .badge.fail { background:#5c1a1a; color:#fca5a5; }
+  .badge.unk  { background:#55400f; color:#fcd34d; }
+  .step.bad { box-shadow:inset 3px 0 0 #f87171; }
+  .msg { font-size:11px; margin-top:3px; padding:3px 6px; border-radius:4px; }
+  .msg.e { background:#3b1618; color:#fca5a5; }
+  .msg.w { background:#3a2f12; color:#fcd34d; }
+  #state { padding:9px 14px; border-top:1px solid var(--line); background:#191f26;
+           font-size:11.5px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  #state b { color:var(--fg); font-weight:600; }
+  .note { padding:9px 14px; color:var(--mut); font-size:11px; border-top:1px solid var(--line);
+          background:#191f26; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas"></canvas>
+    <div id="hud">
+      <h1>Biomek i7 — Multichannel deck</h1>
+      <p id="subtitle">loading…</p>
+    </div>
+  </div>
+  <aside id="side">
+    <header><b>Virtual run</b> <span id="status" class="badge">…</span></header>
+    <div id="steps"></div>
+    <div id="state"></div>
+    <div id="transport">
+      <button id="play">Play</button>
+      <input id="scrub" type="range" min="0" max="100" step="0.1" value="0" />
+      <span id="clock">0.0s</span>
+    </div>
+    <div id="viewpick">
+      <label for="run">Run</label>
+      <select id="run">
+        <option value="mc96">MC96 96-tip head — seal / hold / peel</option>
+        <option value="span8">Span-8 — cherry-pick</option>
+      </select>
+    </div>
+    <div id="viewpick">
+      <label for="view">View</label>
+      <select id="view">
+        <option value="none">Deck only (schematic)</option>
+        <option value="tray">Deck tray</option>
+        <option value="machine">Whole machine</option>
+        <option value="workstation">Full workstation</option>
+      </select>
+      <button id="reset" type="button">Reset view</button>
+      <span id="viewnote"></span>
+    </div>
+    <div id="legend">
+      <span><i style="background:#38bdf8"></i>source</span>
+      <span><i style="background:#fbbf24"></i>destination</span>
+      <span><i style="background:#34d399"></i>tip load</span>
+      <span><i style="background:#60a5fa"></i>wash</span>
+      <span><i style="background:#f87171"></i>trash</span>
+      <span><i style="background:#4ade80"></i>reservoir liquid</span>
+      <span><i style="background:#8ab4f8"></i>device nest</span>
+      <span><i style="background:#e3b341"></i>nest, device unidentified</span>
+    </div>
+    <div class="note" id="span8note" hidden><b>The Span-8 pod on screen is drawn by
+      us, not by the model.</b> The supplied <code>.blend</code> ships one pipetting rig
+      (<code>Biomek arm X / MC pod Y / MC96 head Z</code>, 11 meshes) and
+      <b>no Span-8 geometry at all</b>, so there is nothing to drive and nothing to
+      measure against. From Beckman's documentation we take only this: eight
+      individually actuated probes, numbered <b>1–8 back to front</b>, sharing
+      <b>one uniform S-axis spacing</b>, over a 0.5–5000&nbsp;µL range. The probe
+      pitch in millimetres and the S-axis travel limits are <b>not</b> in any source we
+      have, so they are never asserted — each probe is simply placed over the well the
+      simulator says it works in, and the per-probe volumes beside the transport are the
+      simulator's own.</div>
+    <div class="note">Positions and labels: <code>becls/biomek-software-web-api</code>,
+      i7 Multichannel deck-layout doc, 37 positions — <b>authoritative</b>, though that doc calls
+      itself illustrative rather than a literal export. Geometry is the NUS <code>.blend</code>
+      as supplied, rescaled per axis (168&times;126 &rarr; 145.8&times;104.14 mm) to sit under the
+      tiles; it is scenery, not a measurement. Machine colours are the .blend's own 17 PBR
+      materials, unmodified. The pod is driven by the .blend's own
+      <code>arm X / pod Y / head Z</code> rig from the simulated trace, and the PF400 by its
+      <code>j1_z &rarr; j4_wrist</code> chain. The arm alone is exempted from the per-axis scenery fit and drawn at <b>uniform scale</b>: that fit squashed its 579&nbsp;mm reach to 478.5&nbsp;mm and sheared it as the joints turned. Labware is built to the ANSI/SLAS standard from
+      <code>labware_specs.json</code> and filled from the simulator's per-well volumes; the
+      .blend's own generic plate blocks are hidden in its favour. The arm is drawn <b>exactly where the model
+      places it</b> — <code>rail_shift_y_m</code> is now <b>0</b>. At true scale, with the
+      carriage positioned by the shoulder rather than by the resting gripper, it reaches all
+      eight pick/place targets of the seal-peel workflow to <b>0.0&nbsp;mm</b>. The simulator
+      now agrees: its reach check runs in <b>deck millimetres</b> on both sides instead of in
+      the <code>.blend</code>'s own over-coarse grid, which had been inflating every gap by
+      about a fifth. P5 is <b>511&nbsp;mm</b> from the shoulder against a 579&nbsp;mm arm, so it
+      is 68&nbsp;mm <i>inside</i> reach, not 90&nbsp;mm outside it. The deck's back four rows are
+      still correctly out of reach.
+      Arm steps are visible in <b>Full workstation</b>.</div>
+  </aside>
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

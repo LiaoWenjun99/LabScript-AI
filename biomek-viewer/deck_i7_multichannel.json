@@ -1,0 +1,305 @@
+{
+ "deck": "Multichannel",
+ "instrument": "Biomek i7",
+ "units": "mm",
+ "origin": "back-left of deck; +x right, +y toward operator",
+ "source": "becls/biomek-software-web-api \u2014 illustrative sample of deckLayouts export",
+ "positions": [
+  {
+   "id": "p1",
+   "name": "P1",
+   "alpType": "Static1x1",
+   "x": 403.9,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p10",
+   "name": "P10",
+   "alpType": "Static1x3",
+   "x": 549.7,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p11",
+   "name": "P11",
+   "alpType": "Static1x1",
+   "x": 695.49,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p12",
+   "name": "P12",
+   "alpType": "Static1x1",
+   "x": 695.49,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p13",
+   "name": "P13",
+   "alpType": "Static1x3",
+   "x": 695.49,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p14",
+   "name": "P14",
+   "alpType": "Static1x3",
+   "x": 695.49,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "p15",
+   "name": "P15",
+   "alpType": "Static1x3",
+   "x": 695.49,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p16",
+   "name": "P16",
+   "alpType": "Static1x1",
+   "x": 841.29,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p17",
+   "name": "P17",
+   "alpType": "Static1x1",
+   "x": 841.29,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p18",
+   "name": "P18",
+   "alpType": "Static1x3",
+   "x": 841.29,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p19",
+   "name": "P19",
+   "alpType": "Static1x3",
+   "x": 841.29,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "p2",
+   "name": "P2",
+   "alpType": "Static1x1",
+   "x": 403.9,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p20",
+   "name": "P20",
+   "alpType": "Static1x3",
+   "x": 841.29,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p21",
+   "name": "P21",
+   "alpType": "Static1x1",
+   "x": 987.09,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p22",
+   "name": "P22",
+   "alpType": "Static1x1",
+   "x": 987.09,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p23",
+   "name": "P23",
+   "alpType": "Static1x3",
+   "x": 987.09,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p24",
+   "name": "P24",
+   "alpType": "Static1x3",
+   "x": 987.09,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "p25",
+   "name": "P25",
+   "alpType": "Static1x3",
+   "x": 987.09,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p26",
+   "name": "P26",
+   "alpType": "Static1x1",
+   "x": 1132.88,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p27",
+   "name": "P27",
+   "alpType": "Static1x1",
+   "x": 1132.88,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p28",
+   "name": "P28",
+   "alpType": "Static1x3",
+   "x": 1132.88,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p29",
+   "name": "P29",
+   "alpType": "Static1x3",
+   "x": 1132.88,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "p3",
+   "name": "P3",
+   "alpType": "Static1x3",
+   "x": 403.9,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p30",
+   "name": "P30",
+   "alpType": "Static1x3",
+   "x": 1132.88,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p4",
+   "name": "P4",
+   "alpType": "Static1x3",
+   "x": 403.9,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "p5",
+   "name": "P5",
+   "alpType": "Static1x3",
+   "x": 403.9,
+   "y": 572.04,
+   "z": 158.75
+  },
+  {
+   "id": "p6",
+   "name": "P6",
+   "alpType": "Static1x1",
+   "x": 549.7,
+   "y": 155.48,
+   "z": 158.75
+  },
+  {
+   "id": "p7",
+   "name": "P7",
+   "alpType": "Static1x1",
+   "x": 549.7,
+   "y": 259.62,
+   "z": 158.75
+  },
+  {
+   "id": "p8",
+   "name": "P8",
+   "alpType": "Static1x3",
+   "x": 549.7,
+   "y": 363.76,
+   "z": 158.75
+  },
+  {
+   "id": "p9",
+   "name": "P9",
+   "alpType": "Static1x3",
+   "x": 549.7,
+   "y": 467.9,
+   "z": 158.75
+  },
+  {
+   "id": "tL1",
+   "name": "TL1",
+   "alpType": "TipLoad1x1",
+   "x": 258.11,
+   "y": 155.48,
+   "z": 161.29
+  },
+  {
+   "id": "tL2",
+   "name": "TL2",
+   "alpType": "TipLoad1x1",
+   "x": 258.11,
+   "y": 259.62,
+   "z": 161.29
+  },
+  {
+   "id": "tL3",
+   "name": "TL3",
+   "alpType": "TipLoad1x1",
+   "x": 258.11,
+   "y": 363.76,
+   "z": 161.29
+  },
+  {
+   "id": "tL4",
+   "name": "TL4",
+   "alpType": "TipLoad1x1",
+   "x": 258.11,
+   "y": 467.9,
+   "z": 161.29
+  },
+  {
+   "id": "tL5",
+   "name": "TL5",
+   "alpType": "TipLoad1x1",
+   "x": 258.11,
+   "y": 572.04,
+   "z": 161.29
+  },
+  {
+   "id": "tR1",
+   "name": "TR1",
+   "alpType": "TrashLeftSlide",
+   "x": 109.22,
+   "y": 301.48,
+   "z": 206.12
+  },
+  {
+   "id": "wS1",
+   "name": "WS1",
+   "alpType": "WashStation96",
+   "x": 103.38,
+   "y": 134.28,
+   "z": 85.62
+  }
+ ]
+}

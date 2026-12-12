@@ -1,0 +1,62 @@
+{
+ "_note": "Footprint, pitch and A1 offset are the ANSI/SLAS 1-2004 and 4-2004 microplate standard, which every SBS plate and reservoir shares. Heights, well diameters and working volumes are TYPICAL values for the class, not figures from a vendor drawing — they drive the drawing and the volume checks, so correct them against your real consumables before trusting a capacity result. The simulator reports 'cannot verify' for any class missing from this file rather than assuming one.",
+ "_standard": "ANSI/SLAS 1-2004 footprint 127.76 x 85.48 mm; 96-well pitch 9.00 mm; A1 centre 14.38 mm from the left edge, 11.24 mm from the top edge.",
+
+ "BCFlat96": {
+  "kind": "plate96",
+  "label": "96-well flat-bottom microplate",
+  "wells": 96, "rows": 8, "cols": 12,
+  "footprint_mm": [127.76, 85.48],
+  "height_mm": 14.35,
+  "pitch_mm": 9.0,
+  "a1_offset_mm": [14.38, 11.24],
+  "well_dia_mm": 6.96,
+  "well_depth_mm": 10.9,
+  "well_volume_ul": 360.0,
+  "body_colour": "#eef1f3",
+  "liquid_colour": "#38bdf8"
+ },
+
+ "BCPCR96": {
+  "kind": "plate96",
+  "label": "96-well PCR plate, skirted",
+  "wells": 96, "rows": 8, "cols": 12,
+  "footprint_mm": [127.76, 85.48],
+  "height_mm": 15.9,
+  "pitch_mm": 9.0,
+  "a1_offset_mm": [14.38, 11.24],
+  "well_dia_mm": 5.5,
+  "well_depth_mm": 14.8,
+  "well_volume_ul": 200.0,
+  "body_colour": "#e6ecf2",
+  "liquid_colour": "#f472b6"
+ },
+
+ "BCRes300": {
+  "kind": "reservoir",
+  "label": "single-trough automation reservoir, 300 mL",
+  "wells": 1,
+  "footprint_mm": [127.76, 85.48],
+  "height_mm": 31.0,
+  "trough_mm": [112.0, 72.0],
+  "trough_depth_mm": 26.0,
+  "well_volume_ul": 300000.0,
+  "body_colour": "#dfe5ea",
+  "liquid_colour": "#4ade80"
+ },
+
+ "BC230": {
+  "kind": "tipbox",
+  "label": "BC230 tip box — 96 x 230 uL tips",
+  "wells": 96, "rows": 8, "cols": 12,
+  "footprint_mm": [127.76, 85.48],
+  "height_mm": 62.0,
+  "pitch_mm": 9.0,
+  "a1_offset_mm": [14.38, 11.24],
+  "tip_dia_mm": 5.6,
+  "tip_length_mm": 52.0,
+  "tip_volume_ul": 230.0,
+  "body_colour": "#c9d3de",
+  "liquid_colour": "#cfd8e3"
+ }
+}

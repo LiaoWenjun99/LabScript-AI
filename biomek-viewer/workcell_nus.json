@@ -1,0 +1,200 @@
+{
+  "workcell": "NUS Biofoundry — Biomek i7 cell",
+  "source": "NUS_Biofoundry_3D_Model/NUS_Biofoundry_Workstation.blend",
+  "units": "metres, Blender world frame (+x right, +y toward the back of the bench, +z up)",
+  "caveat": "Identities below are read off the model's own object names. The model's guide calls the layout photo-based with 'some device identities approximate', and the author marked two of these '(candidate)'. Treat anything below 'named' confidence as a guess to confirm on the real bench.",
+  "devices": {
+    "biomek_i7": {
+      "label": "Beckman Coulter Biomek i7",
+      "role": "liquid handler, Multichannel (MC96) pod",
+      "evidence": "collection 'Biomek i7 liquid handler', object tree 'beckman_biomek_i7'",
+      "confidence": "named",
+      "bbox": [
+        [
+          -1.35,
+          0.175,
+          0.84
+        ],
+        [
+          0.35,
+          0.985,
+          1.897
+        ]
+      ]
+    },
+    "pf400": {
+      "label": "Brooks PreciseFlex 400",
+      "role": "rail-mounted transfer arm — moves labware between nests",
+      "evidence": "object tree 'brooks_preciseflex_400__urdf__j1_z/j2_shoulder/j3_elbow/j4_wrist', URDF-derived names",
+      "confidence": "named",
+      "bbox": [
+        [
+          -0.304,
+          -0.739,
+          0.96
+        ],
+        [
+          0.202,
+          -0.205,
+          1.642
+        ]
+      ]
+    },
+    "sealer": {
+      "label": "Azenta A4S automated roll heat sealer",
+      "role": "applies a heat seal to a plate",
+      "evidence": "object tree 'azenta_automated_roll_heat_sealer_a4s', parts 'ahs__plate_carriage', 'ahs__guide_rails'",
+      "confidence": "candidate (the model author's own label)",
+      "bbox": [
+        [
+          0.846,
+          -0.786,
+          1.48
+        ],
+        [
+          1.354,
+          -0.554,
+          1.883
+        ]
+      ],
+      "nest": [
+        0.9355,
+        -0.67,
+        1.507
+      ],
+      "nest_evidence": "centre of 'ahs__plate_carriage__00', the sliding plate shuttle"
+    },
+    "peeler": {
+      "label": "Azenta XPeel automated seal remover",
+      "role": "peels a heat seal off a plate",
+      "evidence": "object tree 'custom-biomek-photo-xpeel-v2', parts 'Azenta rear logo', 'Dark purple takeup reel', 'Open tray tunnel', 'Rounded white plate tray'",
+      "confidence": "candidate (the model author's own label)",
+      "bbox": [
+        [
+          0.757,
+          -0.387,
+          1.48
+        ],
+        [
+          1.443,
+          -0.013,
+          1.879
+        ]
+      ],
+      "nest": [
+        0.819,
+        -0.2,
+        1.58
+      ],
+      "nest_evidence": "top of 'Rounded white plate tray' on its 'Tray linear support'"
+    },
+    "green_unit": {
+      "label": "UNIDENTIFIED — lidded benchtop unit, aqua/green panel",
+      "role": "unknown. Parts read: hinged cream lid with a recessed handle, side air grilles, rubber feet. Consistent with a small incubator/shaker or a bench cycler, but the model gives no name.",
+      "evidence": "object tree 'custom-biomek-photo-aqua-v2'; no vendor or model string anywhere in the file",
+      "confidence": "unidentified",
+      "bbox": [
+        [
+          0.807,
+          -0.881,
+          0.85
+        ],
+        [
+          1.393,
+          -0.459,
+          1.254
+        ]
+      ],
+      "nest": [
+        1.1,
+        -0.649,
+        1.26
+      ],
+      "nest_evidence": "top of 'Cream lid' — a guess; the real nest is inside, under the lid"
+    },
+    "white_unit": {
+      "label": "UNIDENTIFIED — white shelf instrument",
+      "role": "unknown. Parts read: rear fan and grille, rear service connector, power cable.",
+      "evidence": "object tree 'custom-biomek-photo-white-v2'; no vendor or model string anywhere in the file",
+      "confidence": "unidentified",
+      "bbox": [
+        [
+          0.874,
+          -0.35,
+          0.85
+        ],
+        [
+          1.326,
+          0.03,
+          1.186
+        ]
+      ],
+      "nest": [
+        1.1,
+        -0.16,
+        1.19
+      ],
+      "nest_evidence": "top face centre — a guess; no tray or nest is modelled"
+    }
+  },
+  "arm": {
+    "comment": "PF400 on a linear rail. Joint frames are the 'brooks_preciseflex_400__urdf__*' empties; the matching 'pf400__*' empties are the link frames. The viewer drives the joint frames and calibrates each axis by probing, so these figures are reference, not hard-coded constants.",
+    "root": [
+      -0.2,
+      -0.32,
+      0.96
+    ],
+    "shoulder": [
+      -0.2,
+      -0.32,
+      1.22
+    ],
+    "tcp_rest": [
+      0.149,
+      -0.6719,
+      1.22
+    ],
+    "links_m": {
+      "shoulder_to_elbow": 0.25,
+      "elbow_to_wrist": 0.25,
+      "wrist_to_tcp": 0.079
+    },
+    "planar_reach_m": {
+      "max": 0.579,
+      "min": 0.079
+    },
+    "lift_z_m": {
+      "min": 1.05,
+      "max": 1.6,
+      "evidence": "'pf400__belt_slot' spans z 1.016 .. 1.605"
+    },
+    "rail": {
+      "axis": "x",
+      "y": -0.26,
+      "z": 0.96,
+      "root_x_min": -1.3,
+      "root_x_max": 0.9,
+      "evidence": "'Linear rail black belt' x -1.335 .. 0.935; 'Linear rail housing' x -1.385 .. 0.985"
+    }
+  },
+  "calibration": {
+    "rail_shift_y_m": 0.0,
+    "why": "NO CORRECTION IS APPLIED. The arm is drawn exactly where the .blend puts it. This field used to hold 0.100 m, invented to close a reach shortfall that turned out to be two bugs in our own viewer, not a fault in the model: (1) the per-axis scenery fit was rendering the PF400 squashed, 579 mm of reach drawn as 478.5 mm, and (2) the rail heuristic slid the carriage to put the RESTING GRIPPER over the target's x instead of the SHOULDER, spending about 50 mm of reach on an offset that the carriage could have removed for free. With the arm at uniform scale and the carriage positioned properly, all eight pick/place targets in the seal-peel workflow solve to 0.0 mm with no shift at all.",
+    "measured": {
+      "how": "probed from the rendered rig in the viewer with the arm at uniform scale and rail_shift_y_m = 0; the shoulder's deck z was checked at three carriage positions (park, over P5, over P30) and is invariant, as a rail that travels in x only requires.",
+      "arm_max_planar_mm": 579.0,
+      "arm_max_planar_note": "matches Brooks' published standard reach with gripper (579 mm) to one decimal",
+      "shoulder_deck_mm": [
+        813.3,
+        1082.9
+      ],
+      "shoulder_note": "the x is where the carriage parks and moves freely; the y is fixed. arm.shoulder in this file says model y -0.32 m, which converts to deck y 1125 mm -- about 42 mm behind the rig's own j2_shoulder frame. The probed value is the one the reach check uses; arm.shoulder stays as the reference it is labelled as.",
+      "shoulder_to_P5_binding_gap_mm": 510.9,
+      "gap_note": "the rail travels in x only, so the binding constraint is the gap in deck y: 511 mm against a 579 mm arm leaves 68 mm of margin. An earlier figure of 450.9 mm in this field was measured while rail_shift_y_m was still 0.06.",
+      "worst_miss_over_all_eight_targets_mm": 0.0
+    },
+    "still_true": "Only the FRONT ROW of the deck is reachable - deck y = 572.04 mm, i.e. P5, P10, P15, P20, P25, P30, at a 511 mm gap. The second row (y = 467.9 mm) is 615 mm away and the rows behind it are worse, so any plate the arm must collect has to be staged on the front row first. The tip-load and trash columns are out of reach, which is correct: those are the pod's business, not the arm's.",
+    "applies_to": "the viewer's rendering of the arm only - never to deck coordinates",
+    "simulator_agrees_now": "biomek-tools/workcell.py used to report 'P5 is 669 mm from the rail against a 579 mm arm, short by 90 mm'. It was running the check in the .blend's OWN grid, whose deck pitch (168 x 126 mm) is 13 to 17 percent coarser than the real i7 deck (145.8 x 104.14 mm), so it compared an inflated distance against Brooks' real-world 579 mm -- a unit mismatch, not a reach test. The check now runs in deck millimetres on both sides, using the probed figures above, and agrees with the viewer: every location the seal-peel workflow touches is in reach. The deck's back four rows are still correctly reported out of reach."
+  }
+}

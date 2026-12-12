@@ -84,3 +84,12 @@ labscriptai/build/
 /error_log_*.csv
 /summary_report_*.csv
 /local
+# Virtual i7 cell: bulk and derived geometry. The viewer's three .glb files are
+# ~49 MB exported out of the supplied .blend; regenerate them with
+# biomek-tools/blender/ (see its README) rather than committing them.
+/biomek-viewer/*.glb
+/NUS_Biofoundry_3D_Model/
+/NUS_Biofoundry_3D_Model_Guide.pdf
+/LabscriptAI.pdf
+/renders/
+/arm_audit.json

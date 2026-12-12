@@ -1,0 +1,90 @@
+{
+ "Biomek arm X": {
+  "rest_location": [
+   -0.19,
+   -0.0,
+   0.0
+  ],
+  "world_matrix_translation": [
+   -0.31,
+   0.58,
+   0.857
+  ],
+  "subtree_bbox": {
+   "min": [
+    -0.50046,
+    0.269,
+    0.84
+   ],
+   "max": [
+    -0.1615,
+    0.919,
+    1.814
+   ]
+  },
+  "meshes": 95
+ },
+ "Biomek MC pod Y": {
+  "rest_location": [
+   0.0,
+   -0.067,
+   0.0
+  ],
+  "world_matrix_translation": [
+   -0.31,
+   0.647,
+   0.857
+  ],
+  "subtree_bbox": {
+   "min": [
+    -0.50046,
+    0.55,
+    0.84
+   ],
+   "max": [
+    -0.185,
+    0.74575,
+    1.691
+   ]
+  },
+  "meshes": 47
+ },
+ "Biomek MC96 head Z": {
+  "rest_location": [
+   0.0,
+   -0.005,
+   0.514
+  ],
+  "world_matrix_translation": [
+   -0.31,
+   0.652,
+   1.371
+  ],
+  "subtree_bbox": {
+   "min": [
+    -0.41,
+    0.5595,
+    1.2435
+   ],
+   "max": [
+    -0.21,
+    0.7235,
+    1.465
+   ]
+  },
+  "meshes": 11
+ },
+ "_i7_bbox": {
+  "min": [
+   -1.35,
+   0.175,
+   0.84
+  ],
+  "max": [
+   0.35,
+   0.985,
+   1.897
+  ]
+ },
+ "_note": "Rig found in NUS_Biofoundry_Workstation.blend: 'Biomek arm X' > 'Biomek MC pod Y' > 'Biomek MC96 head Z'. Blender axes: X=left/right, Y=front/back, Z=up. glTF export maps to x, -z, y."
+}
