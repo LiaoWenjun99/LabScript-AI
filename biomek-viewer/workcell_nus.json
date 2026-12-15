@@ -166,7 +166,7 @@
     "lift_z_m": {
       "min": 1.05,
       "max": 1.6,
-      "evidence": "'pf400__belt_slot' spans z 1.016 .. 1.605"
+      "evidence": "'pf400__belt_slot' spans z 1.016 .. 1.605 -- but that mesh belongs to the .blend's labelled stand-in, whose column is only 628 mm tall with 589 mm of travel, and 589 mm matches none of Brooks' three Z options (400 / 750 / 1160 mm). See shells_note."
     },
     "rail": {
       "axis": "x",
@@ -175,7 +175,9 @@
       "root_x_min": -1.3,
       "root_x_max": 0.9,
       "evidence": "'Linear rail black belt' x -1.335 .. 0.935; 'Linear rail housing' x -1.385 .. 0.985"
-    }
+    },
+    "links_note": "Read off the rig's own frames at load, not typed: 250.0 + 250.0 + 79.0 = 579.0 mm, which is exactly Brooks' published standard reach with gripper. The .blend's PF400 kinematics were always right; only its shells were wrong.",
+    "shells_note": "The .blend contains no PreciseFlex, only a labelled stand-in: 54 meshes under the arm root, SEVEN of them printed lettering (14,528 triangles of text against 23,645 for all 47 structural parts), over boxes and 764-triangle cylinders. It also carried TWO columns -- the 628 mm stand-in above, and nine photo-traced meshes (Long_column_*, Photographed_visible_vertical_*) 1009.8 mm tall in the same place but parented to the ENCLOSURE, so they stood still while the arm travelled up to 330 mm along its rail. biomek-viewer/pf400.js replaces both with one column built to the photo-traced 169 x 124 x 1009.8 mm section, carried on the rail where it belongs. That height fits Brooks' 750 mm Z-travel option, and this cell's own trace needs 595 mm of vertical travel, so the 400 mm option could not serve it. Nothing here changes the kinematics, the calibration below, or the reach check."
   },
   "calibration": {
     "rail_shift_y_m": 0.0,
@@ -183,7 +185,7 @@
     "measured": {
       "how": "probed from the rendered rig in the viewer with the arm at uniform scale and rail_shift_y_m = 0; the shoulder's deck z was checked at three carriage positions (park, over P5, over P30) and is invariant, as a rail that travels in x only requires.",
       "arm_max_planar_mm": 579.0,
-      "arm_max_planar_note": "matches Brooks' published standard reach with gripper (579 mm) to one decimal",
+      "arm_max_planar_note": "matches Brooks' published standard reach with gripper (579 mm) to one decimal. Since the hand became an orientation joint rather than a third IK joint, this is also exact by construction: the hand points radially, so 250 + 250 + 79 is collinear.",
       "shoulder_deck_mm": [
         813.3,
         1082.9
@@ -195,6 +197,7 @@
     },
     "still_true": "Only the FRONT ROW of the deck is reachable - deck y = 572.04 mm, i.e. P5, P10, P15, P20, P25, P30, at a 511 mm gap. The second row (y = 467.9 mm) is 615 mm away and the rows behind it are worse, so any plate the arm must collect has to be staged on the front row first. The tip-load and trash columns are out of reach, which is correct: those are the pod's business, not the arm's.",
     "applies_to": "the viewer's rendering of the arm only - never to deck coordinates",
-    "simulator_agrees_now": "biomek-tools/workcell.py used to report 'P5 is 669 mm from the rail against a 579 mm arm, short by 90 mm'. It was running the check in the .blend's OWN grid, whose deck pitch (168 x 126 mm) is 13 to 17 percent coarser than the real i7 deck (145.8 x 104.14 mm), so it compared an inflated distance against Brooks' real-world 579 mm -- a unit mismatch, not a reach test. The check now runs in deck millimetres on both sides, using the probed figures above, and agrees with the viewer: every location the seal-peel workflow touches is in reach. The deck's back four rows are still correctly reported out of reach."
+    "simulator_agrees_now": "biomek-tools/workcell.py used to report 'P5 is 669 mm from the rail against a 579 mm arm, short by 90 mm'. It was running the check in the .blend's OWN grid, whose deck pitch (168 x 126 mm) is 13 to 17 percent coarser than the real i7 deck (145.8 x 104.14 mm), so it compared an inflated distance against Brooks' real-world 579 mm -- a unit mismatch, not a reach test. The check now runs in deck millimetres on both sides, using the probed figures above, and agrees with the viewer: every location the seal-peel workflow touches is in reach. The deck's back four rows are still correctly reported out of reach.",
+    "hand_is_an_orientation_joint": "A PF400 is a 4-axis SCARA whose wrist points the hand; it is not there to help reach. Driving all three revolute joints at a 2-D target left one degree of freedom unspent, and the iterative solver wandered in it -- measured at 214 degrees of hand yaw between two adjacent frames, with two flips across +/-180. The wrist now sets the hand's heading radially out from the shoulder, which leaves shoulder and elbow an exactly-determined two-link reach solved in closed form: no iteration, no branch to flip, and 0.0 mm at every target. planar_reach_m.min (0.079 m) is enforced by standing the carriage off along the rail, which is both the real minimum reach and what keeps the heading continuous where a target crosses the rail line."
   }
 }

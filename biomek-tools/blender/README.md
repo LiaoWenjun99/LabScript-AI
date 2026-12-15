@@ -39,5 +39,15 @@ reproduce them; if it does not, the frame has moved and
 `biomek-tools/check_arm.mjs`.
 
 The arm is exempted from the viewer's per-axis scenery fit and drawn at uniform
-scale — see `unsquashArm` in `viewer.js` and JOURNAL §11. Nothing here changes
-the `.blend`; all three scripts are read-only on it.
+scale — see `unsquashArm` in `viewer.js` and JOURNAL §11.
+
+The arm's **shells** are no longer the `.blend`'s at all. The supplied model has
+no PreciseFlex in it, only a labelled stand-in (54 meshes, seven of them printed
+lettering), plus a second photo-traced column parented to the enclosure instead
+of to the arm. `viewer.js → rebuildArm` hides both and draws
+`biomek-viewer/pf400.js` in their place. That means a re-export does **not** have
+to preserve the arm's own meshes — but it must preserve the joint *empties*
+(`pf400__root`, `pf400__j1_z … j4_wrist`, `pf400__tcp`), because both the
+kinematics and the rebuilt shells hang off them. See JOURNAL §12.
+
+Nothing here changes the `.blend`; all three scripts are read-only on it.

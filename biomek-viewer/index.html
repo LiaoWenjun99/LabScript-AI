@@ -132,6 +132,24 @@
       is 68&nbsp;mm <i>inside</i> reach, not 90&nbsp;mm outside it. The deck's back four rows are
       still correctly out of reach.
       Arm steps are visible in <b>Full workstation</b>.</div>
+    <div class="note">The PF400 you see is <b>drawn by us</b>, not by the .blend. The supplied
+      model has no PreciseFlex in it: under the arm root sit 54 meshes of which <b>seven are
+      printed lettering</b> &mdash; 14,528 triangles of text against 23,645 for all 47
+      structural parts together &mdash; over boxes and 764-triangle cylinders. It also carried
+      <i>two</i> columns, a 628&nbsp;mm stand-in on the arm and a 1009.8&nbsp;mm photo-traced
+      one parented to the enclosure, so the robot slid along its rail and left its own column
+      behind. Both are replaced by <code>pf400.js</code>, built to Brooks' published figures:
+      <b>250 / 250 / 79&nbsp;mm</b> links read off the rig's own frames (they sum to the
+      579&nbsp;mm reach Brooks quotes), <b>146&nbsp;mm</b> standard gripper fingers on an
+      <b>88.5&nbsp;mm</b> jaw, and the photo-traced column's 169&times;124&times;1010&nbsp;mm
+      section &mdash; a height that fits Brooks' <b>750&nbsp;mm</b> Z-travel option and not the
+      400 or 1160&nbsp;mm ones. Which wide face carries the Z carriage is a choice, not a
+      measurement; panel detail is representative. The hand is now an <b>orientation joint</b>,
+      as it is on the real machine, instead of a third IK joint: that removed a redundant
+      degree of freedom the solver had been wandering in at up to <b>214&deg; between adjacent
+      frames</b>, and it makes the two-link reach exact in closed form. A carried plate turns
+      with the hand and is checked to be <i>between the fingers</i>, not near them.
+      Arm geometry is pinned by <code>biomek-tools/check_arm.mjs</code>.</div>
   </aside>
   <script type="importmap">
   { "imports": { "three": "./vendor/three.module.js" } }

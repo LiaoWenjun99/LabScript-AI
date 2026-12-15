@@ -1,11 +1,31 @@
-/** Drives the PF400 in the .blend: carriage along the rail, then CCD inverse
- *  kinematics on the three revolute joints so the gripper actually arrives at
- *  the nest the trace names.
+/** Drives the PF400 in the .blend: carriage along the rail, prismatic lift, then
+ *  an exact solve for the three revolute joints so the gripper arrives at the
+ *  nest the trace names.
  *
  *  Nothing about the rig is assumed. The joint axes are discovered at load by
- *  asking which local axis points most nearly straight up in world space — all
- *  three of a SCARA's revolute joints turn about a vertical axis — and the
- *  prismatic lift is calibrated by the same probe used for the Biomek pod.
+ *  asking which local axis points most nearly straight up in world space - all
+ *  three of a SCARA's revolute joints turn about a vertical axis - the direction
+ *  each joint turns is calibrated by nudging it, and the prismatic lift is
+ *  calibrated by the same probe used for the Biomek pod. The link lengths are
+ *  read off the frames: 250.0, 250.0 and 79.0 mm, which sum to the 579 mm Brooks
+ *  publishes as the PF400's standard reach with gripper. The .blend's kinematics
+ *  were always right; it was the shells that were wrong (see pf400.js).
+ *
+ *  WHY THERE IS NO LONGER ANY CCD HERE. A PF400 is a 4-axis SCARA: Z, shoulder,
+ *  elbow, wrist. Its wrist exists to point the hand, not to help reach - so
+ *  driving all three revolute joints at a 2-D target leaves one degree of freedom
+ *  unspent, and the iterative solver wandered in it. Measured over the seal-peel
+ *  run, the gripper's yaw swung 214 degrees between two adjacent frames and
+ *  flipped across +/-180 twice. With invisible fingers that only looked like a
+ *  faint shimmer; with the fingers drawn at their real 146 mm it would read as
+ *  the hand spinning on the end of the arm.
+ *
+ *  So the wrist is now what it is on the real machine - an orientation joint. The
+ *  hand points radially out from the shoulder, which is the posture that presents
+ *  a plate to a nest, and that leaves shoulder and elbow with a two-link reach to
+ *  a two-dimensional point: exactly determined, solved in closed form, no
+ *  iteration and no branch to flip. It also makes the reach exactly
+ *  250 + 250 + 79 = 579 mm, because the hand is then collinear with the arm.
  */
 
 const JOINTS = {
@@ -31,6 +51,9 @@ function verticalAxis(THREE, obj) {
   return best;
 }
 
+/** Shortest signed difference between two angles. */
+function wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+
 export function armDriver(THREE, root, nodeFn, opts = {}) {
   const base = find(root, "Rail-mounted transfer arm", nodeFn)
             || find(root, "pf400__root", nodeFn);
@@ -46,11 +69,66 @@ export function armDriver(THREE, root, nodeFn, opts = {}) {
   const baseRest = base.position.clone();
   root.updateMatrixWorld(true);
 
+  const TURN = ["shoulder", "elbow", "wrist"];
   const axes = {}, restQ = {};
-  for (const k of ["shoulder", "elbow", "wrist"]) {
+  for (const k of TURN) {
     axes[k] = verticalAxis(THREE, j[k]);
     restQ[k] = j[k].quaternion.clone();     // NOT identity: the rig has a rest pose
   }
+
+  const v1 = new THREE.Vector3();
+  const q1 = new THREE.Quaternion();
+  const world = n => { n.updateWorldMatrix(true, false);
+                       return n.getWorldPosition(new THREE.Vector3()); };
+
+  /** The world heading of a joint frame's local +X, i.e. where its link points. */
+  function yawOf(node) {
+    node.updateWorldMatrix(true, false);
+    const f = v1.set(1, 0, 0).applyQuaternion(node.getWorldQuaternion(q1));
+    return Math.atan2(f.z, f.x);
+  }
+
+  // Which way does each joint turn? Rotating about a local axis that maps to
+  // world +Y decreases the world heading and one that maps to -Y increases it,
+  // so rather than reason about the export's handedness we nudge each joint and
+  // watch. Same philosophy as the lift probe below.
+  const yawSign = {};
+  for (const k of TURN) {
+    const before = yawOf(j[k]);
+    j[k].rotateOnAxis(axes[k].local, 0.08);
+    base.updateMatrixWorld(true);
+    const after = yawOf(j[k]);
+    j[k].rotateOnAxis(axes[k].local, -0.08);
+    base.updateMatrixWorld(true);
+    yawSign[k] = wrap(after - before) >= 0 ? 1 : -1;
+  }
+
+  /** Turn a joint until its link points along `want` in world space. Exact in one
+   *  step, because the axis is vertical and the map from joint angle to heading
+   *  is then a straight +/-1. */
+  function setYaw(k, want) {
+    j[k].rotateOnAxis(axes[k].local, wrap(want - yawOf(j[k])) * yawSign[k]);
+    base.updateMatrixWorld(true);
+  }
+
+  function toRest() { for (const k of TURN) j[k].quaternion.copy(restQ[k]); }
+
+  // Link lengths, measured off the rig at its rest pose. These are the numbers
+  // the whole reach argument rests on, so they are read, never typed.
+  toRest(); base.updateMatrixWorld(true);
+  const L1 = world(j.shoulder).distanceTo(world(j.elbow));
+  const L2 = world(j.elbow).distanceTo(world(j.wrist));
+  const L3 = world(j.wrist).distanceTo(world(tcp));
+  const maxPlanar = L1 + L2 + L3;
+
+  // Which way does the elbow bend? Take it from the rig's own rest pose, so the
+  // arm leaves park the way the model was built rather than snapping to the
+  // mirror-image solution.
+  const elbowSign = (() => {
+    const S = world(j.shoulder), W = world(j.wrist);
+    const beta = Math.atan2(W.z - S.z, W.x - S.x);
+    return wrap(yawOf(j.shoulder) - beta) >= 0 ? 1 : -1;
+  })();
 
   // Prismatic lift: nudge each local axis, keep the one that moves the TCP vertically.
   const tcpWorld = () => { base.updateMatrixWorld(true); return tcp.getWorldPosition(new THREE.Vector3()); };
@@ -80,65 +158,7 @@ export function armDriver(THREE, root, nodeFn, opts = {}) {
   // so the gap the arm must span is minimised by putting the SHOULDER over the
   // target's x - not the resting gripper, which leaves an x offset the arm then
   // has to spend reach on. That mistake cost about 50 mm of effective reach.
-  const shoulderRest = (() => {
-    base.updateMatrixWorld(true);
-    return j.shoulder.getWorldPosition(new THREE.Vector3());
-  })();
-
-  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
-  const q1 = new THREE.Quaternion();
-
-  function toRest() {
-    for (const k of ["shoulder", "elbow", "wrist"]) j[k].quaternion.copy(restQ[k]);
-  }
-
-  function ccd(target, iterations = 26, fromRest = true) {
-    // fromRest makes the pose a function of the target alone - deterministic, and
-    // what the tests want. But between animation frames it is wrong: a two-link
-    // arm has an elbow-up and an elbow-down solution for most targets, and
-    // re-solving from rest lets the converged pose jump branches mid-sweep. That
-    // is the 14-degree-per-frame snap you can see. Continuing from where the arm
-    // already is keeps it on one branch; the caller falls back to rest if that
-    // lands worse.
-    if (fromRest) toRest();
-    base.updateMatrixWorld(true);
-    for (let it = 0; it < iterations; it++) {
-      for (const k of ["elbow", "shoulder", "wrist"]) {
-        const node = j[k], a = axes[k];
-        node.updateWorldMatrix(true, false);
-        const origin = node.getWorldPosition(v1);
-        const axis = a.local.clone().applyQuaternion(node.getWorldQuaternion(q1)).normalize();
-        const cur = tcp.getWorldPosition(v2).sub(origin);
-        const want = v3.copy(target).sub(origin);
-        cur.addScaledVector(axis, -cur.dot(axis));
-        want.addScaledVector(axis, -want.dot(axis));
-        if (cur.lengthSq() < 1e-8 || want.lengthSq() < 1e-8) continue;
-        cur.normalize(); want.normalize();
-        let ang = Math.acos(Math.max(-1, Math.min(1, cur.dot(want))));
-        if (ang < 1e-5) continue;
-        if (cur.clone().cross(want).dot(axis) < 0) ang = -ang;
-        node.rotateOnAxis(a.local, ang);
-        base.updateMatrixWorld(true);     // the arm subtree only: base itself is fixed
-      }
-    }
-  }
-
-  // How far the arm can actually extend, measured from the rig rather than taken
-  // from a spec sheet. Needed because a target BEYOND that distance makes CCD
-  // thrash: it spends 26 iterations chasing a point it cannot hold, and a tiny
-  // move of the target lands it in a visibly different stretched pose. Clamping
-  // the goal onto this circle makes the arm point steadily at what it cannot
-  // reach, which is both smoother and more honest than twitching at it.
-  const maxPlanar = (() => {
-    toRest(); base.updateMatrixWorld(true);
-    const sh = j.shoulder.getWorldPosition(new THREE.Vector3());
-    const t0 = tcpWorld();
-    ccd(new THREE.Vector3(sh.x, t0.y, sh.z + 1e5), 40);
-    const e = tcpWorld();
-    const r = Math.hypot(e.x - sh.x, e.z - sh.z);
-    toRest(); base.updateMatrixWorld(true);
-    return r;
-  })();
+  const shoulderRest = world(j.shoulder);
 
   // Where the gripper sits when the arm is at rest, so a caller can ease out of
   // park instead of snapping to its first target.
@@ -150,15 +170,17 @@ export function armDriver(THREE, root, nodeFn, opts = {}) {
   })();
 
   return {
-    base, tcp, axes, lift, perRailUnit, maxPlanar, parkedTcp,
+    base, tcp, axes, lift, perRailUnit, maxPlanar, parkedTcp, links: { L1, L2, L3 },
     tcpWorld,
+    /** The world heading the hand is pointing, in radians. */
+    gripperYaw() { return yawOf(j.wrist); },
     /** Put the gripper at a world point. Returns the miss distance, in mm. */
     reach(target) {
+      const lo = baseRest.x + (opts.railMin_m ?? -1.10);
+      const hi = baseRest.x + (opts.railMax_m ?? 1.10);
       // Carriage first: slide along the rail to put the arm opposite the target.
       if (Math.abs(perRailUnit) > 1e-6) {
         const want = baseRest.x + (target.x - shoulderRest.x) / perRailUnit;
-        const lo = baseRest.x + (opts.railMin_m ?? -1.10);
-        const hi = baseRest.x + (opts.railMax_m ?? 1.10);
         base.position.x = Math.max(lo, Math.min(hi, want));
       }
       // Lift to the target's height.
@@ -167,31 +189,58 @@ export function armDriver(THREE, root, nodeFn, opts = {}) {
         j.lift.position.copy(liftRest).addScaledVector(lift.ax, Math.max(-0.35, Math.min(0.5, d)));
       }
       base.updateMatrixWorld(true);
-      // Solve for a goal the arm can actually hold; report the miss against the
-      // real one, so an out-of-reach target still reads as out of reach.
-      let goal = target;
-      const sh = j.shoulder.getWorldPosition(new THREE.Vector3());
-      const dx = target.x - sh.x, dz = target.z - sh.z;
-      const r = Math.hypot(dx, dz);
-      if (maxPlanar > 0 && r > maxPlanar) {
-        goal = target.clone();
-        goal.x = sh.x + dx / r * maxPlanar;
-        goal.z = sh.z + dz / r * maxPlanar;
-      }
-      // Continue from the current pose for smoothness; if that converges worse
-      // than solving fresh, keep the fresh one. Accuracy never loses to prettiness.
-      ccd(goal, 26, false);
-      const warmMiss = this.tcpWorld().distanceTo(goal);
-      if (warmMiss > 0.5) {
-        const warmPose = {};
-        for (const k of ["shoulder", "elbow", "wrist"]) warmPose[k] = j[k].quaternion.clone();
-        ccd(goal, 26, true);
-        if (this.tcpWorld().distanceTo(goal) > warmMiss) {
-          for (const k of ["shoulder", "elbow", "wrist"]) j[k].quaternion.copy(warmPose[k]);
-          base.updateMatrixWorld(true);
+
+      // A SCARA has a MINIMUM reach as well as a maximum, and the only thing that
+      // can stand this one off is the rail. Folding the hand back on itself puts
+      // the TCP 79 mm from the shoulder, which is exactly the 0.079 m the workcell
+      // file carries as planar_reach_m.min, so that is the floor enforced here.
+      //
+      // It is also what keeps the hand's heading continuous. The carriage rule
+      // above puts the shoulder exactly over the target's x, so a target level
+      // with the rail would land ON the shoulder, where a radial heading is
+      // undefined - and it flipped 180 degrees in a single frame as the goal
+      // crossed the rail line. Standing off always the same way along the rail
+      // makes the heading sweep smoothly from +90 through 0 to -90 instead.
+      const rmin = opts.rmin_mm ?? L3;
+      let S = world(j.shoulder);
+      const dz0 = target.z - S.z;
+      if (Math.abs(dz0) < rmin && Math.abs(perRailUnit) > 1e-6) {
+        const off = Math.sqrt(Math.max(0, rmin * rmin - dz0 * dz0)) / Math.abs(perRailUnit);
+        const here = base.position.x;
+        // Stand off so the target ends up on the +x side of the shoulder. Which way
+        // that is depends on the export's handedness, so it is taken from the rail
+        // calibration rather than assumed; the other way is the fallback when this
+        // one runs out of travel.
+        const first = -Math.sign(perRailUnit) || 1;
+        for (const dir of [first, -first]) {
+          const want = here + dir * off;
+          if (want >= lo && want <= hi) { base.position.x = want; break; }
         }
+        base.updateMatrixWorld(true);
+        S = world(j.shoulder);
       }
-      return this.tcpWorld().distanceTo(target);
+
+      // The hand points radially out from the shoulder. That is what makes the
+      // last 79 mm count toward the reach, and it is the posture a plate is
+      // presented to a nest in.
+      let phi = Math.atan2(target.z - S.z, target.x - S.x);
+      if (!Number.isFinite(phi)) phi = yawOf(j.wrist);
+
+      // Wrist goal: back off the hand's own length along that heading.
+      const wx = target.x - L3 * Math.cos(phi);
+      const wz = target.z - L3 * Math.sin(phi);
+      const beta = Math.atan2(wz - S.z, wx - S.x);
+      // A target past the arm's reach is pointed at, steadily, rather than
+      // twitched at: clamp the two-link span and report the miss honestly.
+      const d = Math.min(L1 + L2, Math.max(1e-6, Math.hypot(wx - S.x, wz - S.z)));
+      const cosA = (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d);
+      const alpha = Math.acos(Math.max(-1, Math.min(1, cosA)));
+
+      setYaw("shoulder", beta + elbowSign * alpha);
+      const E = world(j.elbow);
+      setYaw("elbow", Math.atan2(wz - E.z, wx - E.x));
+      setYaw("wrist", phi);
+      return tcpWorld().distanceTo(target);
     },
     park() {
       base.position.copy(baseRest);

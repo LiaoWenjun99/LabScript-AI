@@ -12,6 +12,12 @@
 // reach check (biomek-tools/workcell.py). If they cannot be re-derived they are
 // magic numbers, so this script re-derives them and asserts them.
 //
+// Since the arm was rebuilt (biomek-viewer/pf400.js) this also pins the SHELL:
+// that the .blend's labelled stand-in is really gone, that the gripper fingers
+// are drawn at Brooks' 146 mm, and that a carried plate is actually inside the
+// jaws rather than floating near them. Those were all true-by-inspection before,
+// which is exactly how they would rot.
+//
 // The motion audit mirrors applyPose() exactly, blend included. An earlier
 // version called arm.reach(pose.tcp) directly, which audited a path the viewer
 // never draws and reported a fix as a regression. The defect metric is a
@@ -92,6 +98,61 @@ for (const [k, p] of Object.entries(geo.devices)) {
   check(`device nest in reach: ${k}`, gap < BROOKS_REACH_MM, `${gap.toFixed(1)} mm gap in deck y`);
 }
 
+// ------------------------------------------------------------------- shell
+const BROOKS_FINGER_MM = 146.0;   // Brooks PF400: standard servo-gripper finger
+const PLATE_W_MM = 85.48;         // ANSI/SLAS 1-2004 microplate width
+
+const shell = await pg.evaluate(() => {
+  const d = window.__dbg, T = d.THREE, V = T.Vector3;
+  let armRoot = null;
+  d.shells.workstation.traverse(o => {
+    if (!armRoot && /^Rail.mounted/i.test(o.name || "")) armRoot = o; });
+  const built = new Set();
+  armRoot.traverse(o => { if (/^pf400__shell_/.test(o.name || "")) o.traverse(c => built.add(c)); });
+  let standInVisible = 0, decals = 0, newMeshes = 0;
+  armRoot.traverse(o => {
+    if (!o.isMesh) return;
+    if (built.has(o)) { if (o.visible) newMeshes++; return; }
+    if (!o.visible) return;
+    standInVisible++;
+    if (/_label$|_number$/.test(o.name || "")) decals++;
+  });
+  let scenery = 0;
+  d.shells.workstation.traverse(o => {
+    if (o.isMesh && /^(Long_column|Photographed_visible_vertical)/.test(o.name || "") && o.visible)
+      scenery++;
+  });
+  // The fingers, measured in the wrist's own frame so the numbers are the
+  // designed millimetres and not a world bounding box at some pose.
+  let wrist = null;
+  d.shells.workstation.traverse(o => { if (o.name === "pf400__j4_wrist") wrist = o; });
+  const fing = [];
+  armRoot.traverse(o => {
+    if (!/^pf400__finger_(left|right)$/.test(o.name || "") || !o.visible) return;
+    o.geometry.computeBoundingBox();
+    const bb = o.geometry.boundingBox, sz = bb.getSize(new V());
+    fing.push({ name: o.name, len: +sz.x.toFixed(1), thick: +sz.y.toFixed(1),
+                tall: +sz.z.toFixed(1), y: +o.position.y.toFixed(2) });
+  });
+  return { standInVisible, decals, newMeshes, scenery, fing };
+});
+
+check("the .blend's stand-in PF400 is no longer drawn",
+      shell.standInVisible === 0 && shell.decals === 0,
+      `${shell.standInVisible} stand-in meshes still visible, ${shell.decals} of them printed text`);
+check("the enclosure's photo-traced column, which never travelled with the arm, is gone too",
+      shell.scenery === 0, `${shell.scenery} still visible`);
+check("a rebuilt PF400 is drawn in its place",
+      shell.newMeshes > 30, `${shell.newMeshes} meshes`);
+check("gripper fingers are drawn at Brooks' standard finger length",
+      shell.fing.length === 2 && shell.fing.every(f => Math.abs(f.len - BROOKS_FINGER_MM) < 1),
+      shell.fing.map(f => `${f.name} ${f.len}x${f.thick}x${f.tall} mm`).join(", ") || "none found");
+const jaw = shell.fing.length === 2
+  ? Math.abs(shell.fing[0].y - shell.fing[1].y) - shell.fing[0].thick : NaN;
+check("the jaw opens onto an ANSI/SLAS plate with a little clearance, not a lot",
+      jaw > PLATE_W_MM + 1 && jaw < PLATE_W_MM + 8,
+      `${jaw.toFixed(2)} mm jaw against an ${PLATE_W_MM} mm plate`);
+
 // ------------------------------------------------------------------ motion
 const run = await pg.evaluate(() => {
   const d = window.__dbg, a = d.arms.workstation;
@@ -127,6 +188,66 @@ const run = await pg.evaluate(() => {
   }
   return out;
 });
+
+// -------------------------------------------------------- hand and payload
+// A second pass, driven through setTime so the labware is placed the way the
+// page places it. The first pass deliberately drives arm.reach() by hand to pin
+// the solver; this one pins what the viewer actually shows.
+const held = await pg.evaluate(() => {
+  const d = window.__dbg, T = d.THREE, V = T.Vector3;
+  const a = d.arms.workstation;
+  let wrist = null;
+  d.shells.workstation.traverse(o => { if (o.name === "pf400__j4_wrist") wrist = o; });
+  const rows = [];
+  const DUR = d.STEPS[d.STEPS.length - 1].t1, N = 900;
+  let prevYaw = null;
+  for (let i = 0; i <= N; i++) {
+    const t = DUR * i / N;
+    d.setTime(t);
+    const ap = d.armPoseAt(t);
+    const yaw = a.gripperYaw();
+    let dYaw = null;
+    if (prevYaw !== null) {
+      const dd = yaw - prevYaw;
+      dYaw = Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))) * 180 / Math.PI;
+    }
+    prevYaw = yaw;
+    let inJaw = null, plateYaw = null;
+    const rec = ap.plateName ? d.lwNodes.get(ap.plateName) : null;
+    if (rec) {
+      wrist.updateWorldMatrix(true, false);
+      const p = wrist.worldToLocal(rec.group.getWorldPosition(new V()));
+      inJaw = [p.x * 1000, p.y * 1000, p.z * 1000].map(v => +v.toFixed(1));
+      plateYaw = rec.group.rotation.y;
+    }
+    rows.push({ t: +t.toFixed(3), dYaw: dYaw === null ? null : +dYaw.toFixed(2),
+                carrying: !!ap.carrying, grip: +(ap.gripBlend || 0).toFixed(3),
+                yaw: +yaw.toFixed(4), plateYaw: plateYaw === null ? null : +plateYaw.toFixed(4),
+                inJaw });
+  }
+  return rows;
+});
+
+// The sweep the hand makes as a target crosses the rail line is real - the arm
+// genuinely has to turn its hand around to work on the far side - so the
+// question is not whether it turns but whether it turns smoothly. A coarse
+// sample cannot tell a sweep from a jump, so the busiest moment is re-sampled
+// at the 60 fps the page actually draws at.
+const busiest = held.reduce((a, r) => (r.dYaw ?? -1) > (a.dYaw ?? -1) ? r : a, held[1]);
+const dense = await pg.evaluate((tc) => {
+  const d = window.__dbg, a = d.arms.workstation;
+  const out = []; let prev = null;
+  for (let t = Math.max(0, tc - 1); t <= tc + 1; t += 1 / 60) {
+    d.setTime(t);
+    const y = a.gripperYaw();
+    if (prev !== null) {
+      const dd = y - prev;
+      out.push(+(Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))) * 180 / Math.PI).toFixed(2));
+    }
+    prev = y;
+  }
+  return out;
+}, busiest.t);
 await b.close();
 
 const dist = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
@@ -161,6 +282,54 @@ check("the gripper does not teleport on leaving park (was 753 mm)",
 check("median miss across the run is zero", median < 0.5, `${median.toFixed(2)} mm`);
 check("every carry settles on its target", settled.length > 0 && settled.every(m => m < 0.5),
       settled.length + " carries, worst " + Math.max(...settled).toFixed(2) + " mm");
+
+// The hand used to be driven as a third IK joint, which left a redundant degree
+// of freedom for the solver to wander in: measured at 214 degrees between two
+// adjacent frames, with two flips across +/-180. It is an orientation joint now.
+// A flip reads the same however finely it is sampled; a sweep shrinks with the
+// sample. The hand does turn 180 degrees when a target crosses the rail line -
+// it has to, to work on the far side - so the test is whether that turn is
+// continuous, which the coarse pass above cannot see at all: it steps straight
+// over the 158 mm band the turn happens in and reports a clean 180.
+const worstDense = Math.max(...dense);
+check("the hand's busiest turn is a sweep, not a jump (was 214 deg in one frame)",
+      worstDense < 50 && worstDense < busiest.dYaw / 2,
+      `${worstDense.toFixed(1)} deg per frame at 60 fps, against ${busiest.dYaw} deg ` +
+      `when sampled 8x coarser, around t=${busiest.t}`);
+// Where it turns, it turns one way. A reversal inside the sweep would mean the
+// solver was still picking between two branches rather than following geometry.
+const big = dense.map((v, i) => [v, i]).filter(([v]) => v > 5).map(([, i]) => i);
+const contiguous = big.length === 0 || big[big.length - 1] - big[0] === big.length - 1;
+check("and it turns through the crossing in one continuous run of frames",
+      contiguous, `${big.length} frames of turn, ` +
+      (contiguous ? "contiguous" : "split into separate bursts"));
+
+// A plate is only held if it is between the fingers. Measured in the wrist's own
+// frame: x is along the hand, y across the jaw, z the grip plane.
+const JAW_HALF = PLATE_W_MM / 2 + 1.5;
+const carried = held.filter(r => r.carrying && r.inJaw);
+const outside = carried.filter(r => Math.abs(r.inJaw[0] - 79) > 15 ||
+                                    Math.abs(r.inJaw[1]) > JAW_HALF ||
+                                    Math.abs(r.inJaw[2] + 26) > 10);
+check("every carried plate is actually between the fingers, not floating near them",
+      carried.length > 0 && outside.length === 0,
+      outside.length ? `${outside.length}/${carried.length} frames outside the jaw, ` +
+        `first ${JSON.stringify(outside[0].inJaw)} mm` : `${carried.length} carried frames, all in the jaw`);
+
+// three.js rotation.y turns +x toward -z, so a hand heading of g is a plate yaw
+// of -g. Only checked where the blend is complete; it is eased in deliberately.
+const gripped = held.filter(r => r.grip > 0.999 && r.plateYaw !== null);
+const askew = gripped.filter(r =>
+  Math.abs(Math.atan2(Math.sin(r.plateYaw + r.yaw), Math.cos(r.plateYaw + r.yaw))) > 0.02);
+check("a plate in the jaws turns with the hand",
+      gripped.length > 0 && askew.length === 0,
+      askew.length ? `${askew.length}/${gripped.length} frames askew` : `${gripped.length} frames aligned`);
+const onNest = held.filter(r => !r.carrying && r.plateYaw !== null);
+check("a plate off the gripper sits square to the deck",
+      onNest.length > 0 && onNest.every(r => Math.abs(r.plateYaw) < 1e-9),
+      `${onNest.length} frames, worst |yaw| ` +
+      Math.max(...onNest.map(r => Math.abs(r.plateYaw))).toExponential(1));
+
 check("no page errors", errs.length === 0, errs.join(" | ") || "clean");
 
 console.log("PASS (" + ok.length + ")");

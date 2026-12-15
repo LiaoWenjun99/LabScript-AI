@@ -3,6 +3,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { buildLabware, setVolumes, buildSeal } from "./labware.js";
 import { armDriver } from "./arm.js";
 import { buildSpan8Pod } from "./span8.js";
+import { buildPF400, hideStandIn } from "./pf400.js";
 
 window.addEventListener("error", e => {
   const s = document.getElementById("subtitle");
@@ -324,6 +325,12 @@ function applyLabware(step, armPose) {
     let at = placeOf(d.at);
     if (armPose && armPose.plateName === name && armPose.plate) at = armPose.plate;
     if (at) rec.group.position.copy(at);
+    // A plate in the jaws turns with the hand, which now points radially out from
+    // the shoulder (see arm.js). Off the gripper it sits square to the deck, so
+    // the yaw is blended over the lifted part of the carry rather than snapped on
+    // at the moment of pick-up.
+    rec.group.rotation.y = (armPose && armPose.plateName === name)
+      ? (armPose.plateYaw || 0) : 0;
     rec.seal.visible = !!d.sealed;
     setVolumes(THREE, rec.group, d.wells);
   }
@@ -536,7 +543,7 @@ function armPoseAt(t) {
   if (!from || !to) return { carrying: null, plate: null, tcp: null };
   const u = clamp01((t - s.t0) / Math.max(1e-6, s.t1 - s.t0));
 
-  let plate, carrying = null, lift = 0;
+  let plate, carrying = null, lift = 0, gripBlend = 0;
   // The trace records state at the END of a step, so the plate is already listed
   // at its destination the moment the move begins. Drive it from the pose for the
   // whole step, not just the carried part, or it teleports on the first frame.
@@ -548,6 +555,10 @@ function armPoseAt(t) {
     lift = Math.sin(Math.PI * k) * ARC;
     plate.y += lift;
     carrying = s.arm.labware;
+    // How much of the hand's yaw the plate has taken on. It is square to the deck
+    // on a nest and square again on the next one, so it turns while it is in the
+    // air - over the first and last 15% of the carry, which the lift arc covers.
+    gripBlend = ease(clamp01(Math.min((u - 0.25) / 0.15, (0.82 - u) / 0.15)));
   } else {
     plate = to.clone();
   }
@@ -556,7 +567,7 @@ function armPoseAt(t) {
   tcp.y += GRIP_Y;
   if (u < 0.12)      tcp.y += HOVER * (1 - ease(u / 0.12));
   else if (u > 0.90) tcp.y += HOVER * ease((u - 0.90) / 0.10);
-  return { carrying, plate, tcp, step: i, plateName: s.arm.labware };
+  return { carrying, plate, tcp, step: i, plateName: s.arm.labware, gripBlend };
 }
 
 /** Find a node by its Blender name. GLTFLoader runs names through
@@ -692,6 +703,11 @@ function applyPose() {
       : d.parkedTcp.clone().lerp(ap.tcp, ap.blend);
     d.reach(goal);
   }
+  // The hand's heading is only known once it has moved, so the plate's yaw is
+  // taken from the arm after it reaches, not guessed before. three.js rotation.y
+  // turns +x toward -z, so a world heading of g is a yaw of -g.
+  if (ap.carrying && ap.gripBlend && armDrivers.length && armDrivers[0].gripperYaw)
+    ap.plateYaw = -armDrivers[0].gripperYaw() * ap.gripBlend;
   const i = STEPS.findIndex(s => now >= s.t0 && now < s.t1);
   applyLabware(STEPS[i < 0 ? STEPS.length - 1 : i], ap);
 }
@@ -746,6 +762,7 @@ function applyTransform(m, alp) {
   m.traverse(o => { if (GENERIC.test(o.name || "")) { o.visible = false; hidden++; } });
   if (hidden) console.info(`hid ${hidden} generic plate/tip-box block(s) from the .blend`);
   unsquashArm(m);
+  rebuildArm(m);
   // Materials are left exactly as the .blend exported them: 17 named PBR
   // materials (i7 black / dark / steel / white / cream / orange / red / silver,
   // tip polymer, gripper stainless, clear polycarbonate at 13% alpha). The
@@ -776,7 +793,7 @@ function applyTransform(m, alp) {
  */
 function unsquashArm(m) {
   const armRoot = node(m, "Rail-mounted transfer arm") || node(m, "pf400__root");
-  if (!armRoot || !armRoot.parent) { console.warn("no arm node to un-squash"); return null; }
+  if (!armRoot || !armRoot.parent) return null;   // the deckplate and machine exports carry no arm
   const parent = armRoot.parent;
   const S = parent.scale, u = 1000;
   if (Math.abs(S.x - u) < 1e-6 && Math.abs(S.y - u) < 1e-6 && Math.abs(S.z - u) < 1e-6) return null;
@@ -792,6 +809,27 @@ function unsquashArm(m) {
   console.info(`un-squashed the PF400: per-axis fit ${S.x.toFixed(1)}/${S.y.toFixed(1)}/` +
                `${S.z.toFixed(1)} -> uniform ${u}`);
   return fix;
+}
+
+/** Swap the .blend's labelled stand-in for a PF400 built to published dimensions.
+ *
+ * The stand-in's joint FRAMES are correct - they give 250/250/79 mm, which is the
+ * 579 mm reach Brooks publishes - so this replaces only what is drawn, and the
+ * kinematics, the calibration and every reach test are untouched by it. See
+ * pf400.js for what is measured and what is a choice.
+ */
+function rebuildArm(m) {
+  // The deckplate and machine exports carry no arm at all, which is not a fault.
+  const armRoot = node(m, "Rail-mounted transfer arm") || node(m, "pf400__root");
+  if (!armRoot) return null;
+  const gone = hideStandIn(THREE, m, armRoot);
+  const built = buildPF400(THREE, armRoot, node, s => console.info(s));
+  if (!built) { console.warn("could not build the PF400 shell; keeping the stand-in");
+                armRoot.traverse(o => { if (o.isMesh) o.visible = true; }); return null; }
+  console.info(`replaced the stand-in PF400: hid ${gone.armMeshes} meshes ` +
+               `(${gone.armTris} triangles, of which ${gone.decalTris} were printed text) ` +
+               `and ${gone.scenery} photo-traced column meshes the enclosure was holding`);
+  return built;
 }
 
 async function setView(key) {
@@ -820,6 +858,7 @@ async function setView(key) {
         railShiftY_m: cal.rail_shift_y_m || 0,
         railMin_m: (rail.root_x_min ?? -1.3) - (WORKCELL.arm?.root?.[0] ?? -0.2),
         railMax_m: (rail.root_x_max ?? 0.9) - (WORKCELL.arm?.root?.[0] ?? -0.2),
+        rmin_mm: (WORKCELL.arm?.planar_reach_m?.min ?? 0.079) * 1000,
       });
       if (a) { arms[key] = a; armDrivers.push(a); }
       applyPose();

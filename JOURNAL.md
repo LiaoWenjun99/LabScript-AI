@@ -1,9 +1,10 @@
 # Biomek i7 virtual cell — work journal
 
-**2026-12-11 to 2026-12-12.** Covers `biomek-viewer/`, `biomek-tools/` and `renders/`. Nothing in
-upstream LabscriptAI was modified. Sections 0–9 are the first day; 10 and 11 are the second, and
-11.4–11.5 revise findings the earlier sections state confidently and wrongly — where they do, the
-earlier text carries a pointer forward rather than being quietly rewritten.
+**2026-12-11 to 2026-12-14.** Covers `biomek-viewer/`, `biomek-tools/` and `renders/`. Nothing in
+upstream LabscriptAI was modified. Sections 0–9 are the first day; 10 and 11 are the second; 12 is
+the third, prompted by lab video of the real cell. 11.4–11.5 revise findings the earlier sections
+state confidently and wrongly, and 12 does the same to 11.2 — where they do, the earlier text
+carries a pointer forward rather than being quietly rewritten.
 
 Times are file modification times from the working copy, used here as phase markers.
 
@@ -220,7 +221,7 @@ Every number below was produced by a command in this session, not from memory.
 | Reservoir arithmetic | 120000 → 105600 µL after one 96 × 150 µL aspirate |
 | Labware state | tips@TL1 liq=0; reservoir liq=1; AssayPlate **0 → 96** liquid instances at dispense; SEAL appears at t=60 |
 | Negative cases | **8 of 8 behaved as expected** |
-| Arm geometry + 1400 frames of motion, in-browser | **15/15** — `check_arm.mjs`, see 11.4–11.5 |
+| Arm geometry, drawn shells + 1400 frames of motion, in-browser | **25/25** — `check_arm.mjs`, see 11.4–11.5 and 12.7 |
 | Regression suite | **36/36 as expected**, exit 0 |
 
 The 8 negative cases: pipetting a sealed plate → FAIL. Pipetting an off-deck plate → FAIL.
@@ -574,6 +575,11 @@ a while that this cell might need one. It does not — see 11.4.
 
 ### 11.2 Three separate defects, measured not guessed
 
+> **Incomplete (see 12.1).** There were four. This section treats the arm's *shells* as adequate
+> and audits only its motion; the shells were in fact the main defect, and the biggest one — that
+> the `.blend` contains no PF400 at all, only a labelled stand-in — went unnoticed here because
+> every measurement below is a measurement of the kinematics, which were right.
+
 A 1,401-frame sample of the whole run through the real browser, reading joint quaternions and the
 gripper position out of the scene graph:
 
@@ -707,9 +713,197 @@ was blocking it.
 
 ---
 
-## 12. Files added
+## 12. The arm was never in the model (rebuilt from the lab video)
+
+The user said the arm "still looks wrong" and sent three phone videos of the real cell. They were
+decisive, though not in the way I expected: they settled nothing by measurement and everything by
+telling me where to look.
+
+### 12.1 There is no PreciseFlex in the `.blend`
+
+I stopped guessing from the footage and counted what the model actually contains. Under the arm
+root sit **54 meshes**. Seven of them are *printed lettering*:
+
+| mesh | triangles |
+|---|---|
+| `pf400__upper_label` | 3,668 |
+| `pf400__model_label` | 2,840 |
+| `pf400__control_label` | 2,412 |
+| `pf400__brand_label` | 2,096 |
+| `pf400__axis_label` | 1,704 |
+| `pf400__rear_port_label` | 980 |
+| `pf400__model_number` | 828 |
+| **text total** | **14,528** |
+| all 47 structural parts | 23,645 |
+
+More than a third of the arm's geometry is text. The structure under it is boxes and 764-triangle
+cylinders. The supplied model does not contain a PF400; it contains a **labelled stand-in** for
+one. That is why §11's motion audit could read 0.0 mm and zero discontinuities while the thing
+still looked wrong on screen: the kinematics were never the problem.
+
+**This corrects §11.2.** That section lists three defects and treats the shells as adequate. They
+were not; they were the main defect, and the two below are part of it.
+
+### 12.2 The gripper existed but could not be seen
+
+`pf400__finger_left` and `pf400__finger_right` are 128 × 8 × 14 mm at **48 triangles each**, and
+`pf400__gripper` is a **12-triangle** slab. Brooks' standard servo-gripper finger is 146 mm, so
+128 mm is roughly right — the fingers were simply too slight to read at any normal zoom. That is
+the whole explanation for a carried plate appearing to float, which earlier notes had put down to
+the grip offset. `grip_check` had measured a correct 26.0 mm clearance at all twelve samples; the
+clearance was right and there was nothing drawn to see it against.
+
+### 12.3 The model carries two columns, and the robot walks out of one
+
+The sharpest finding, and one I would not have gone looking for without the video:
+
+- the arm asset carries `pf400__column_spine`, **628 mm** tall, with `pf400__belt_slot` giving
+  **589 mm** of travel;
+- the scenery carries nine more meshes — `Long_column_black_back_channel`,
+  `Long_column_front_bright_rail` ×2, `Long_column_rear_web`, `Long_column_side_extrusion` ×2,
+  `Photographed_visible_vertical_black_slot`, `Photographed_visible_vertical_silver_groove` ×2 —
+  each **1009.8 mm** tall, spanning x 729–898 and z 1013–1137, centred on x 813.5 against the arm
+  root's 813.3. Those are the same column, traced from a photograph.
+
+They are parented to `Benches, shelving, rail and enclosure`, **not** to the arm. So the
+photo-traced column stands still while the arm travels up to 330 mm along its rail, and the arm's
+own short stand-in column slides out of it. Two columns, interpenetrating, one of them moving.
+
+It also answers a question §11 had left open and I had been ready to ask the user to measure.
+Brooks sells the PF400 with **400, 750 or 1160 mm** of Z travel; the stand-in's 589 mm matches
+none of them. The photo-traced column is 1009.8 mm tall, which fits the **750 mm** option — and
+this cell's own trace needs 595 mm of vertical travel (TCP from y 39 to y 634), so the 400 mm
+option could not serve it at all. No bench visit needed; the evidence was already in the file.
+
+### 12.4 What was rebuilt, and what is a choice
+
+`biomek-viewer/pf400.js` draws the robot and hides both stand-ins. Every length is either read off
+the rig at load or taken from Brooks:
+
+- **links 250 / 250 / 79 mm**, read from the rig's own joint frames. They sum to **579 mm**, which
+  is exactly Brooks' published standard reach with gripper. *The `.blend`'s kinematics were right
+  all along* — worth saying plainly, because §11 spent a long time doubting them.
+- **146 mm** gripper fingers, Brooks' standard, on an **88.48 mm** jaw: the ANSI/SLAS plate width
+  of 85.48 mm plus 1.5 mm of clearance a side.
+- **169 × 124 × 1009.8 mm** column, the photo-traced section, on **750 mm** of travel.
+
+Stated as choices, not measurements: **which wide face carries the Z carriage** (the photo trace
+only shows the face the camera could see, so the carriage is put on the deck-facing side, which
+saves the arm reaching back over its own column), and all panel detail — status ring, fastener
+pattern, controller box. The blue status ring is in the footage; its exact height is not.
+
+What the video could *not* do is give dimensions. There is no object of known size in the arm's
+plane and the lens is unknown, so nothing below was measured off a frame. The video's whole
+contribution was telling me the model was a stand-in and what the real machine's silhouette is:
+tall white column with twin dark belt slots, blue status ring, cylindrical shoulder drum stepping
+off the column, two thin flat links at different heights, a thin fork gripper.
+
+### 12.5 The hand was a fourth degree of freedom nobody was using
+
+Drawing the fingers at 146 mm exposed something invisible while they were 48-triangle slivers.
+
+A PF400 is a 4-axis SCARA — Z, shoulder, elbow, wrist — and its **wrist exists to point the hand,
+not to help it reach**. `arm.js` was driving all three revolute joints at a two-dimensional target
+with CCD. That is one degree of freedom more than the problem has, and the solver wandered in it:
+measured over the seal-peel run, the gripper's yaw swung **214° between two adjacent frames** and
+flipped across ±180° twice. With invisible fingers that was a faint shimmer. With real ones it
+would have read as the hand spinning on the end of the arm.
+
+So the wrist is now an orientation joint, as it is on the real machine. The hand points radially
+out from the shoulder, which leaves shoulder and elbow an exactly-determined two-link reach to a
+two-dimensional point — closed form, no iteration, no elbow branch to flip. Three consequences,
+all improvements:
+
+1. **Reach becomes exactly 579 mm by construction**, because the hand is then collinear with the
+   arm: 250 + 250 + 79. It no longer merely *measures* as Brooks' figure, it *is* it.
+2. **Every target is hit to 0.00 mm**, and the median miss across 1,400 frames is 0.00 mm.
+3. `planar_reach_m.min` (0.079 m) — which the simulator already carried and the viewer ignored —
+   is now enforced, by standing the carriage off along the rail. That is both the real minimum
+   reach of a folded SCARA and what keeps the hand's heading continuous.
+
+That last point took a wrong turn worth recording. The carriage rule puts the shoulder exactly
+over the target's x, so a target level with the rail lands **on** the shoulder, where a radial
+heading is undefined — and it flipped 180° in one frame. Enforcing the minimum reach fixes it,
+but only if the stand-off always goes the same way along the rail; standing off toward +x on one
+side and −x on the other just moves the flip from 0° to ±180°.
+
+### 12.6 A test that was measuring its own sample rate
+
+The first version of the continuity check reported a 180° flip at t = 120.73 and I nearly went
+looking for another bug. Sampled at 60 fps — what the page actually draws — the same moment is:
 
 ```
+t         dx     dz     yaw     d(yaw)
+120.6000   0.0  -79.5   -90.0     0.0
+120.6167  59.0  -52.6   -41.7    48.3
+120.6333  74.7  -25.7   -19.0    22.7
+120.6500  79.0    1.0     0.7    19.7
+120.6667  74.1   27.3    20.2    19.6
+120.6833  58.3   53.3    42.5    22.2
+120.7000   4.2   78.9    86.9    44.5
+120.7167   0.0  103.9    90.0     3.1
+```
+
+A smooth 180° sweep over six frames as the goal crosses the rail line — which the arm genuinely
+has to do to work on the far side. The coarse pass was stepping straight over the 158 mm band the
+turn happens in and reporting a clean 180°, because **a jump and a sweep look identical when your
+sample is wider than the sweep**. The committed check now samples the busiest moment at 60 fps and
+asserts the step *shrinks* with the sample, which is the thing that actually distinguishes them.
+
+Honest limitation while I am here: 44.5° per frame is about 2,700°/s, faster than a real wrist.
+The viewer animates transport as an arc between nests and **does not model joint rate limits**;
+the path sets that speed, not the solver. It happens once, on the return to park, with nothing in
+the gripper.
+
+### 12.7 Verified
+
+`node biomek-tools/check_arm.mjs` — **25/25**, up from 15. The ten new ones pin what used to be
+true only by inspection:
+
+| check | result |
+|---|---|
+| the stand-in PF400 is no longer drawn | 0 meshes visible, 0 of them printed text |
+| the enclosure's photo-traced column is gone too | 0 visible |
+| a rebuilt PF400 is drawn in its place | 47 meshes |
+| fingers at Brooks' standard length | 146 × 9 × 18 mm, both |
+| jaw fits an ANSI/SLAS plate with a little clearance | 88.48 mm against 85.48 mm |
+| the hand's busiest turn is a sweep, not a jump | 44.5°/frame at 60 fps vs 180° sampled 8× coarser |
+| and it turns in one contiguous run of frames | 7 frames, contiguous |
+| a carried plate is *between* the fingers | 77 carried frames, all in the jaw |
+| a plate in the jaws turns with the hand | 37 frames aligned |
+| a plate off the gripper sits square to the deck | 56 frames, worst \|yaw\| 0.0 |
+
+Unchanged and re-run: reach 579 mm, shoulder at deck y 1082.9 and invariant under carriage travel,
+front row 510.9 mm with 68.1 mm spare, row 2 correctly out at 615.0 mm, all four device nests in
+reach, zero solver discontinuities in 1,400 frames, median miss 0.00 mm, four carries settling at
+0.00 mm, no page errors.
+
+Also re-run and unchanged: `regression.py` **36/36**, `check_viewer_span8.mjs` **43/43**, all four
+views on both runs loading with **zero page errors**. Nothing in the simulator, the calibration or
+the reach check was touched by any of this.
+
+### 12.8 Still open, from the video
+
+Videos 1 and 3 show both unidentified instruments clearly — **AZENTA** branding is legible on one,
+and the teal-panelled lidded unit (`green_unit`) is in full view on its stand. **No model number
+is readable in any frame I pulled.** So the seal/peel verdict stays **CANNOT VERIFY**, for exactly
+the reason §11.5 gives. A still of either nameplate would close it.
+
+Video 2 is ~25 s of the **real Span-8 running** — eight black probe barrels, braided tubing per
+channel, a caution decal on the head, tips dipping into a rack hand-labelled "Dilution Tubes Room
+Temp." §10.3 drew that pod from Beckman's prose alone because the `.blend` contains no Span-8 at
+all. There is now something real to match it against; not done.
+
+The videos stay on the user's machine. Nothing was uploaded anywhere.
+
+---
+
+## 13. Files added
+
+```
+biomek-viewer/
+  pf400.js               the PreciseFlex 400 the .blend does not contain, built to Brooks' figures
+
 biomek-tools/
   workcell.py            labware specs, workcell, deck↔model frame, arm reach, device nests
   validate_method.py     static checks + _extensions validation
@@ -762,7 +956,7 @@ labscriptai/webdemo/python/compile_{hamilton,fluent}.py            the PR #48 Wi
 
 ---
 
-## 13. How to pick it back up
+## 14. How to pick it back up
 
 ```bash
 # serve (loopback only)
@@ -786,15 +980,18 @@ python -I biomek-tools/simulate_method.py biomek-viewer/method_i7_span8_cherrypi
 # everything, before changing any of it
 python -I biomek-tools/regression.py                       # 36/36, exit 0
 node biomek-tools/check_viewer_span8.mjs                   # 43/43, needs the server up
-node biomek-tools/check_arm.mjs                            # 15/15, needs the server up
+node biomek-tools/check_arm.mjs                            # 25/25, needs the server up
 ```
 
 The two `.mjs` checks need playwright and an installed chromium. If node cannot resolve it,
 point at an install: `PW=/path/to/node_modules/playwright/index.js node biomek-tools/check_arm.mjs`.
 
-`check_arm.mjs` is the one to run after touching `arm.js`, `viewer.js`'s `unsquashArm`, or
-anything under `workcell_nus.json → calibration`: the figures in `calibration.measured` are
-inputs to the simulator's reach check, and that script is where they come from.
+`check_arm.mjs` is the one to run after touching `arm.js`, `pf400.js`, `viewer.js`'s
+`unsquashArm` or `rebuildArm`, or anything under `workcell_nus.json → calibration`: the figures in
+`calibration.measured` are inputs to the simulator's reach check, and that script is where they
+come from. It also pins the arm's *drawn* geometry — finger length, jaw width, and that a carried
+plate is between the fingers rather than near them — because those were previously true only by
+inspection, which is exactly how they would rot.
 
 Then open <http://127.0.0.1:8899/> and choose **Full workstation** to watch the arm, or pick
 **Span-8 — cherry-pick** from the `Run` selector to watch the eight probes.

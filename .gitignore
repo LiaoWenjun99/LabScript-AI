@@ -93,3 +93,7 @@ labscriptai/build/
 /LabscriptAI.pdf
 /renders/
 /arm_audit.json
+
+# Lab video of the real cell, supplied by the user for reference. It stays local:
+# it is their footage, it is bulk binary, and nothing in the repo reads it.
+/videos/

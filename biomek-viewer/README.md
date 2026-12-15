@@ -103,27 +103,33 @@ Nothing in the file names a vendor or model for the last two, so the protocol
 uses the aqua unit as a timed hold and says so in a warning. It is not called an
 incubator here, because the model does not say it is one.
 
-## The arm cannot reach the deck
+## What the arm can and cannot reach
 
 This is the most useful thing the geometry has to say, so it is not buried.
 
-The rail runs along **x only**. The shoulder's y is therefore fixed at -0.32 m
-whatever the carriage does. The nearest deck row sits at y = +0.349 m — 0.669 m
-away — against an arm of 0.25 + 0.25 + 0.079 = **0.579 m**. It is short by
-**90 mm**, and no carriage position helps. Every other nest is reachable.
+The rail runs along **x only**, so the shoulder's deck y is fixed at
+**1082.9 mm** whatever the carriage does, and the binding constraint on any
+target is its gap in deck y.
 
-`workcell_nus.json` carries `calibration.rail_shift_y_m: 0.10`, which moves the
-drawn arm toward the bench so the handoff closes with 10 mm to spare. **It is a
-correction to a photo-based reconstruction, not a measurement.** Set it to `0.0`
-to see the model exactly as supplied. The simulator always measures against the
-model as supplied, so the warning appears either way and the picture cannot
-quietly hide the gap.
+**The deck's front row is in reach.** P5, P10, P15, P20, P25, P30 sit at deck
+y = 572.04 mm, a gap of **510.9 mm** against a **579 mm** arm — 68 mm *inside*
+reach. All four device nests are in reach too. Every pick and place in the
+shipped seal-peel workflow lands at **0.0 mm**.
 
-Even corrected, **only the deck's front row is ever reachable** — P5, P10, P15,
-P20, P25, P30 at deck y = 572.04 mm. The back row is 1.173 m out, 594 mm beyond
-the arm. Any plate the arm must collect has to be staged on a front-row position.
+**The other four deck rows are not.** Row 2 is 615 mm out, and it gets worse
+behind that, so any plate the arm must collect has to be staged on the front row.
 That is why the shipped protocol puts the assay plate on P5 and the reservoir,
 which never travels, on P1.
+
+> An earlier version of this file said the front row was **short by 90 mm** and
+> that `calibration.rail_shift_y_m: 0.10` was needed to close the gap. Both were
+> wrong, and the shortfall was ours, not the model's: the simulator was running
+> its reach check in the `.blend`'s own grid, whose deck pitch (168 × 126 mm) is
+> 13–17% coarser than the real i7 deck (145.8 × 104.14 mm), so it compared an
+> inflated distance against Brooks' real-world 579 mm. That is a unit mismatch,
+> not a reach test. The check now runs in deck millimetres on both sides,
+> `rail_shift_y_m` is **0.0**, and the arm is drawn exactly where the model puts
+> it. See JOURNAL §11.4–11.5.
 
 ## Labware
 
@@ -151,13 +157,38 @@ A reservoir is one well, and the simulator knows it: a 96-channel aspirate of
 
 ## The transfer arm
 
-`arm.js` drives the PF400's own `j1_z → j2_shoulder → j3_elbow → j4_wrist` chain
-with CCD inverse kinematics, after sliding the carriage along the rail to put the
-arm opposite its target. Nothing about the rig is assumed: each revolute joint's
-axis is found by asking which of its local axes points most nearly straight up
-(all three of a SCARA's joints turn about a vertical axis — measured at 1.000 for
-all three here), and the prismatic lift is calibrated by the same probe used for
-the Biomek pod. Measured accuracy at the nests: **0–7 mm**.
+`arm.js` drives the PF400's own `j1_z → j2_shoulder → j3_elbow → j4_wrist` chain,
+after sliding the carriage along the rail to put the **shoulder** — not the
+resting gripper — opposite its target. Nothing about the rig is assumed: each
+revolute joint's axis is found by asking which of its local axes points most
+nearly straight up (all three of a SCARA's joints turn about a vertical axis —
+measured at 1.000 for all three here), the direction each joint turns is found by
+nudging it, the prismatic lift is calibrated by the same probe used for the
+Biomek pod, and the link lengths are read off the frames: **250 / 250 / 79 mm**,
+which sum to the 579 mm Brooks publishes as the PF400's standard reach with
+gripper.
+
+There is no iterative solver. A PF400 is a 4-axis SCARA whose wrist exists to
+point the hand, not to help it reach, so the wrist is an **orientation joint**:
+the hand points radially out from the shoulder, which leaves shoulder and elbow
+an exactly-determined two-link reach solved in closed form. Accuracy at the
+nests: **0.00 mm**, median miss across 1,400 frames **0.00 mm**.
+
+### The robot you see is drawn by us
+
+The `.blend` contains no PreciseFlex — only a labelled stand-in. Under the arm
+root sit 54 meshes, **seven of them printed lettering** (14,528 triangles of text
+against 23,645 for all 47 structural parts), over boxes and 764-triangle
+cylinders. The model also carries **two** columns: a 628 mm stand-in on the arm,
+and nine photo-traced meshes 1009.8 mm tall parented to the *enclosure*, so they
+stand still while the arm travels along its rail.
+
+`pf400.js` hides both and draws one robot to Brooks' published figures — 146 mm
+gripper fingers on an 88.5 mm jaw, and the photo-traced column's
+169 × 124 × 1010 mm section, a height that fits Brooks' 750 mm Z-travel option
+and neither of the other two. The joint frames are the `.blend`'s and are
+untouched; they were always right. Which wide face carries the Z carriage is a
+choice, and panel detail is representative. See JOURNAL §12.
 
 The arm only exists in `workstation.glb`, so arm steps are visible in the
 **Full workstation** view.
