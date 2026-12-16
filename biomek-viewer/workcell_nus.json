@@ -193,7 +193,12 @@
       "shoulder_note": "the x is where the carriage parks and moves freely; the y is fixed. arm.shoulder in this file says model y -0.32 m, which converts to deck y 1125 mm -- about 42 mm behind the rig's own j2_shoulder frame. The probed value is the one the reach check uses; arm.shoulder stays as the reference it is labelled as.",
       "shoulder_to_P5_binding_gap_mm": 510.9,
       "gap_note": "the rail travels in x only, so the binding constraint is the gap in deck y: 511 mm against a 579 mm arm leaves 68 mm of margin. An earlier figure of 450.9 mm in this field was measured while rail_shift_y_m was still 0.06.",
-      "worst_miss_over_all_eight_targets_mm": 0.0
+      "worst_miss_over_all_eight_targets_mm": 0.0,
+      "carriage_clear_deck_x_mm": [
+        null,
+        1525.0
+      ],
+      "carriage_clear_note": "The column is ~1 m tall and travels with the carriage, so the rail is only usable where the column has somewhere to be -- and in this cell it is not usable along its whole length. The shelving tower and the instruments on it (End_tower_black_shelf002, Tower_upper_header, XPeel_lower_base, Dark_purple_takeup_reel and 26 more) stand ON the rail's line from deck x = 1622 mm, sharing the column's z band, with obstructions as low as y = -133 mm. Driving the carriage out to a device's own x put a metre of column through a shelf, an XPeel and a tray tunnel. The viewer measures this window off the scenery at load (railClearance in pf400.js) and the figure is recorded here so the simulator's reach check agrees with it. null means the rail's own end. Nothing became unreachable: the furthest nest, green_unit, is 522 mm from the last clear carriage position against a 579 mm arm."
     },
     "still_true": "Only the FRONT ROW of the deck is reachable - deck y = 572.04 mm, i.e. P5, P10, P15, P20, P25, P30, at a 511 mm gap. The second row (y = 467.9 mm) is 615 mm away and the rows behind it are worse, so any plate the arm must collect has to be staged on the front row first. The tip-load and trash columns are out of reach, which is correct: those are the pod's business, not the arm's.",
     "applies_to": "the viewer's rendering of the arm only - never to deck coordinates",

@@ -160,70 +160,103 @@ export function armDriver(THREE, root, nodeFn, opts = {}) {
   // has to spend reach on. That mistake cost about 50 mm of effective reach.
   const shoulderRest = world(j.shoulder);
 
-  // Where the gripper sits when the arm is at rest, so a caller can ease out of
-  // park instead of snapping to its first target.
+  // Where the gripper sits when the arm is at rest, and which way its hand points
+  // there, so a caller can ease out of park instead of snapping to its first
+  // target. The heading matters as much as the position: the hand used to hold the
+  // rest pose's 0 degrees and then jump to +/-90 the instant the ramp began, which
+  // is a snap even though the gripper itself had barely moved.
   const parkedTcp = (() => {
     base.position.copy(baseRest);
     j.lift.position.copy(liftRest);
     toRest(); root.updateMatrixWorld(true);
     return tcpWorld();
   })();
+  const parkedYaw = yawOf(j.wrist);
+
+  const rmin = opts.rmin_mm ?? L3;
+
+  /** Where the carriage goes for a target, and where that puts the shoulder's x.
+   *  Shared by reach() and headingFor() so the two cannot drift apart. */
+  function carriageFor(target) {
+    const lo = baseRest.x + (opts.railMin_m ?? -1.10);
+    const hi = baseRest.x + (opts.railMax_m ?? 1.10);
+    // The column travels with the carriage, so the rail is only usable where the
+    // column has somewhere to be; see railClearance in pf400.js.
+    const clear = opts.clearX_mm;
+    const cLo = clear ? baseRest.x + (clear[0] - shoulderRest.x) / perRailUnit : -Infinity;
+    const cHi = clear ? baseRest.x + (clear[1] - shoulderRest.x) / perRailUnit : Infinity;
+    const min = Math.max(lo, Math.min(cLo, cHi));
+    const max = Math.min(hi, Math.max(cLo, cHi));
+    let bx = base.position.x;
+    if (Math.abs(perRailUnit) > 1e-6) {
+      const want = baseRest.x + (target.x - shoulderRest.x) / perRailUnit;
+      bx = Math.max(min, Math.min(max, want));
+    }
+    let sx = shoulderRest.x + (bx - baseRest.x) * perRailUnit;
+    // A SCARA has a MINIMUM reach as well as a maximum, and the only thing that
+    // can stand this one off is the rail. Folding the hand back on itself puts the
+    // TCP L3 from the shoulder, which is exactly planar_reach_m.min in the workcell
+    // file, so that is the floor. It is also what keeps the hand's heading
+    // continuous: the carriage rule above puts the shoulder exactly over the
+    // target's x, so a target level with the rail would land ON the shoulder,
+    // where a radial heading is undefined. Standing off always the same way makes
+    // the heading sweep from +90 through 0 to -90 instead of flipping.
+    const dz = target.z - shoulderRest.z;
+    if (Math.abs(dz) < rmin && Math.abs(perRailUnit) > 1e-6) {
+      const off = Math.sqrt(Math.max(0, rmin * rmin - dz * dz)) / Math.abs(perRailUnit);
+      const first = -Math.sign(perRailUnit) || 1;
+      for (const dir of [first, -first]) {
+        const want = bx + dir * off;
+        if (want >= min && want <= max) { bx = want; break; }
+      }
+      sx = shoulderRest.x + (bx - baseRest.x) * perRailUnit;
+    }
+    return { bx, sx, dz };
+  }
 
   return {
     base, tcp, axes, lift, perRailUnit, maxPlanar, parkedTcp, links: { L1, L2, L3 },
-    tcpWorld,
+    tcpWorld, parkedYaw,
     /** The world heading the hand is pointing, in radians. */
     gripperYaw() { return yawOf(j.wrist); },
-    /** Put the gripper at a world point. Returns the miss distance, in mm. */
-    reach(target) {
-      const lo = baseRest.x + (opts.railMin_m ?? -1.10);
-      const hi = baseRest.x + (opts.railMax_m ?? 1.10);
-      // Carriage first: slide along the rail to put the arm opposite the target.
-      if (Math.abs(perRailUnit) > 1e-6) {
-        const want = baseRest.x + (target.x - shoulderRest.x) / perRailUnit;
-        base.position.x = Math.max(lo, Math.min(hi, want));
-      }
+    /** The heading reach() would choose for this target, without moving anything.
+     *  The hand points radially out from the shoulder: that is what makes the last
+     *  79 mm count toward the reach, and it is the posture a plate is presented to
+     *  a nest in. */
+    headingFor(target) {
+      const c = carriageFor(target);
+      const phi = Math.atan2(c.dz, target.x - c.sx);
+      return Number.isFinite(phi) ? phi : parkedYaw;
+    },
+    /** The heading to hold part-way out of (or back into) park.
+     *
+     *  Taken from where the ramp ENDS, not from the goal sliding along it. The
+     *  goal's own radial heading turns through 180 degrees in the 158 mm band
+     *  either side of the rail line, so following it meant the hand sat still for
+     *  most of the ramp and then swept the lot in about a tenth of a second.
+     *  Interpolating the endpoints instead spreads the same turn over the whole
+     *  ramp, and at u = 0 it reproduces the rest pose exactly, so there is nothing
+     *  left to snap. */
+    rampHeading(endTarget, u) {
+      const want = this.headingFor(endTarget);
+      return parkedYaw + wrap(want - parkedYaw) * Math.max(0, Math.min(1, u));
+    },
+    /** Put the gripper at a world point. `heading`, if given, commands the hand's
+     *  world heading instead of the radial one. Returns the miss distance, in mm. */
+    reach(target, heading) {
+      const c = carriageFor(target);
+      base.position.x = c.bx;
       // Lift to the target's height.
       if (lift && Math.abs(lift.perUnit) > 1e-6) {
         const d = (target.y + (opts.hover_mm || 0) - rest0.y) / lift.perUnit;
         j.lift.position.copy(liftRest).addScaledVector(lift.ax, Math.max(-0.35, Math.min(0.5, d)));
       }
       base.updateMatrixWorld(true);
+      const S = world(j.shoulder);
 
-      // A SCARA has a MINIMUM reach as well as a maximum, and the only thing that
-      // can stand this one off is the rail. Folding the hand back on itself puts
-      // the TCP 79 mm from the shoulder, which is exactly the 0.079 m the workcell
-      // file carries as planar_reach_m.min, so that is the floor enforced here.
-      //
-      // It is also what keeps the hand's heading continuous. The carriage rule
-      // above puts the shoulder exactly over the target's x, so a target level
-      // with the rail would land ON the shoulder, where a radial heading is
-      // undefined - and it flipped 180 degrees in a single frame as the goal
-      // crossed the rail line. Standing off always the same way along the rail
-      // makes the heading sweep smoothly from +90 through 0 to -90 instead.
-      const rmin = opts.rmin_mm ?? L3;
-      let S = world(j.shoulder);
-      const dz0 = target.z - S.z;
-      if (Math.abs(dz0) < rmin && Math.abs(perRailUnit) > 1e-6) {
-        const off = Math.sqrt(Math.max(0, rmin * rmin - dz0 * dz0)) / Math.abs(perRailUnit);
-        const here = base.position.x;
-        // Stand off so the target ends up on the +x side of the shoulder. Which way
-        // that is depends on the export's handedness, so it is taken from the rail
-        // calibration rather than assumed; the other way is the fallback when this
-        // one runs out of travel.
-        const first = -Math.sign(perRailUnit) || 1;
-        for (const dir of [first, -first]) {
-          const want = here + dir * off;
-          if (want >= lo && want <= hi) { base.position.x = want; break; }
-        }
-        base.updateMatrixWorld(true);
-        S = world(j.shoulder);
-      }
-
-      // The hand points radially out from the shoulder. That is what makes the
-      // last 79 mm count toward the reach, and it is the posture a plate is
-      // presented to a nest in.
-      let phi = Math.atan2(target.z - S.z, target.x - S.x);
+      let phi = Number.isFinite(heading)
+        ? heading
+        : Math.atan2(target.z - S.z, target.x - S.x);
       if (!Number.isFinite(phi)) phi = yawOf(j.wrist);
 
       // Wrist goal: back off the hand's own length along that heading.

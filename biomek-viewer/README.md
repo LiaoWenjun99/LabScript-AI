@@ -121,6 +121,16 @@ behind that, so any plate the arm must collect has to be staged on the front row
 That is why the shipped protocol puts the assay plate on P5 and the reservoir,
 which never travels, on P1.
 
+**And the carriage cannot use the whole rail.** The column is about a metre tall
+and travels with the carriage, so the rail is only usable where the column has
+somewhere to be — and the shelving tower and its instruments stand on the rail's
+own line from deck x = 1622 mm, with obstructions as low as y = −133 mm. The
+carriage therefore stops at **x = 1525 mm** and the arm spends reach on the rest.
+Nothing is lost by it: the furthest nest is 522 mm from the last clear carriage
+position against a 579 mm arm. The window is *measured* off the scenery at load
+by `railClearance` in `pf400.js` rather than typed, and recorded in
+`workcell_nus.json` so `workcell.py` checks against the same figure.
+
 > An earlier version of this file said the front row was **short by 90 mm** and
 > that `calibration.rail_shift_y_m: 0.10` was needed to close the gap. Both were
 > wrong, and the shortfall was ours, not the model's: the simulator was running
@@ -173,6 +183,12 @@ point the hand, not to help it reach, so the wrist is an **orientation joint**:
 the hand points radially out from the shoulder, which leaves shoulder and elbow
 an exactly-determined two-link reach solved in closed form. Accuracy at the
 nests: **0.00 mm**, median miss across 1,400 frames **0.00 mm**.
+
+Leaving and re-entering park, the hand's heading is interpolated from the rest
+pose's own heading to the one the job needs, across the whole ramp. Taking it
+from the moving goal instead made the hand jump 90° the moment the ramp began
+and then sweep 180° in a tenth of a second as the goal crossed the rail line.
+Worst turn between frames at 60 fps is now **18.5°**.
 
 ### The robot you see is drawn by us
 

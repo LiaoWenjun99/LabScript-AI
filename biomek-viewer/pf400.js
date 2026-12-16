@@ -233,12 +233,65 @@ export function hideStandIn(THREE, scene, armRoot) {
     o.visible = false; armMeshes++; armTris += tris(o);
     if (/_label$|_number$/.test(o.name || "")) decalTris += tris(o);
   });
-  // The nine Long_column_* / Photographed_visible_vertical_* meshes belong to the
-  // robot but are parented to the enclosure, so they do not travel with it.
+  // The photo-traced column the enclosure holds: nine shafts and the cap on top of
+  // them. It belongs to the robot but is parented to the scenery, so it does not
+  // travel with it. Column_upper_end_cap is easy to miss because it does not share
+  // the others' prefix - leaving it behind caps a column that is no longer there.
   scene.traverse(o => {
     if (!o.isMesh) return;
-    if (!/^(Long_column|Photographed_visible_vertical)/.test(o.name || "")) return;
+    if (!STAND_IN_COLUMN.test(o.name || "")) return;
     o.visible = false; scenery++;
   });
   return { armMeshes, armTris, decalTris, scenery };
+}
+
+const STAND_IN_COLUMN =
+  /^(Long_column|Photographed_visible_vertical|Column_upper_end_cap)/;
+
+/** How much of the rail can the column actually use?
+ *
+ * The robot's column is about a metre tall and travels with the carriage, so the
+ * rail is only usable where the column has somewhere to be. In this cell it is
+ * not usable along its whole length: the shelving tower and the instruments on it
+ * stand ON the rail's line from x = 1622 mm, sharing the column's z band, with
+ * obstructions as low as y = -133 mm. Driving the carriage out to a device's own x
+ * puts a metre of column through a shelf, an XPeel and a tray tunnel.
+ *
+ * So this measures the free stretch rather than assuming one: it sweeps the
+ * column's own footprint against every visible scenery mesh and returns the widest
+ * run of rail, containing the park position, that is clear of all of them. The arm
+ * then stops at the edge of that run and spends its reach on the rest - which it
+ * has: the furthest nest is 512 mm from the last clear carriage position, against
+ * 579 mm of arm.
+ *
+ * Returns world-x millimetres for the column centre, which is also the shoulder's
+ * x and - because world x is deck x in this scene - deck millimetres.
+ */
+export function railClearance(THREE, scene, armRoot, column) {
+  if (!column) return null;
+  const mine = new Set();
+  armRoot.traverse(o => mine.add(o));
+  const cb = new THREE.Box3().setFromObject(column);
+  const halfW = (cb.max.x - cb.min.x) / 2;
+  const park = (cb.max.x + cb.min.x) / 2;
+  // A boundary that merely touches still reads as a collision, and a photo-traced
+  // model does not deserve to be trusted to the millimetre, so leave a gap.
+  const MARGIN = 12;
+  const spans = [];
+  const blockers = [];
+  scene.traverse(o => {
+    if (!o.isMesh || !o.visible || mine.has(o)) return;
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.max.z < cb.min.z || b.min.z > cb.max.z) return;   // not in the column's z band
+    if (b.max.y < cb.min.y || b.min.y > cb.max.y) return;   // not at the column's height
+    spans.push([b.min.x - halfW - MARGIN, b.max.x + halfW + MARGIN]);
+    blockers.push(o.name);
+  });
+  let lo = -Infinity, hi = Infinity;
+  for (const [a, b] of spans) {
+    if (b < park) lo = Math.max(lo, b);
+    else if (a > park) hi = Math.min(hi, a);
+    else return { blocked: true, park, blockers };   // the park spot itself: caller decides
+  }
+  return { min: lo, max: hi, park, halfW, blockers, count: spans.length };
 }

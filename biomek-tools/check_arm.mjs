@@ -228,26 +228,68 @@ const held = await pg.evaluate(() => {
   return rows;
 });
 
-// The sweep the hand makes as a target crosses the rail line is real - the arm
-// genuinely has to turn its hand around to work on the far side - so the
-// question is not whether it turns but whether it turns smoothly. A coarse
-// sample cannot tell a sweep from a jump, so the busiest moment is re-sampled
-// at the 60 fps the page actually draws at.
-const busiest = held.reduce((a, r) => (r.dYaw ?? -1) > (a.dYaw ?? -1) ? r : a, held[1]);
-const dense = await pg.evaluate((tc) => {
+// The hand's turn, sampled at the 60 fps the page actually draws at rather than
+// at whatever rate a test loop happens to use. A coarse sample cannot tell a
+// sweep from a jump: it steps over the 158 mm band either side of the rail line
+// that the turn happens in, and reports a clean 180 degrees either way.
+const yawRun = await pg.evaluate(() => {
   const d = window.__dbg, a = d.arms.workstation;
-  const out = []; let prev = null;
-  for (let t = Math.max(0, tc - 1); t <= tc + 1; t += 1 / 60) {
+  const DUR = d.STEPS[d.STEPS.length - 1].t1;
+  let prev = null, worst = 0, at = 0;
+  // The hand must leave park and come back to it at the heading the rig REST
+  // pose holds, or it snaps there however smooth the rest of the run is.
+  let exitFirst = null, returnLast = null;
+  for (let t = 0; t <= DUR; t += 1 / 60) {
     d.setTime(t);
+    const ap = d.armPoseAt(t);
     const y = a.gripperYaw();
     if (prev !== null) {
       const dd = y - prev;
-      out.push(+(Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))) * 180 / Math.PI).toFixed(2));
+      const step = Math.abs(Math.atan2(Math.sin(dd), Math.cos(dd))) * 180 / Math.PI;
+      if (step > worst) { worst = step; at = t; }
     }
     prev = y;
+    if (ap.tcp && ap.blend !== undefined) {
+      if (ap.blend < 0.02 && exitFirst === null) exitFirst = y;
+      if (ap.blend < 0.02) returnLast = y;
+    }
   }
-  return out;
-}, busiest.t);
+  return { worst: +worst.toFixed(2), at: +at.toFixed(2),
+           parkedYaw: +a.parkedYaw.toFixed(4),
+           exitFirst: exitFirst === null ? null : +exitFirst.toFixed(4),
+           returnLast: returnLast === null ? null : +returnLast.toFixed(4) };
+});
+
+// The column is about a metre tall and travels with the carriage, so the rail is
+// only usable where the column has somewhere to be. In this cell it is not usable
+// along its whole length: the shelving tower and its instruments stand on the
+// rail's line from x = 1622 mm. Before the carriage was taught that, serving a
+// device put a metre of column through a shelf, an XPeel and a tray tunnel.
+const clash = await pg.evaluate(() => {
+  const d = window.__dbg, T = d.THREE, V = T.Vector3, a = d.arms.workstation;
+  let armRoot = null, col = null;
+  d.shells.workstation.traverse(o => {
+    if (!armRoot && /^Rail.mounted/i.test(o.name || "")) armRoot = o; });
+  armRoot.traverse(o => { if (o.name === "pf400__column") col = o; });
+  const mine = new Set(); armRoot.traverse(o => mine.add(o));
+  const scen = [];
+  d.shells.workstation.traverse(o => {
+    if (o.isMesh && o.visible && !mine.has(o))
+      scen.push({ n: o.name, b: new T.Box3().setFromObject(o) });
+  });
+  const hits = [];
+  for (const s of d.STEPS) {
+    if (!s.arm) continue;
+    for (const k of ["from", "to"]) {
+      const p = d.placeOf(s.arm[k]); if (!p) continue;
+      a.reach(p.clone().setY(p.y + 26));
+      const cb = new T.Box3().setFromObject(col);
+      for (const o of scen) if (o.b.intersectsBox(cb)) hits.push(`${s.arm[k].join(":")} -> ${o.n}`);
+    }
+  }
+  a.park();
+  return { hits, scen: scen.length };
+});
 await b.close();
 
 const dist = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
@@ -286,23 +328,21 @@ check("every carry settles on its target", settled.length > 0 && settled.every(m
 // The hand used to be driven as a third IK joint, which left a redundant degree
 // of freedom for the solver to wander in: measured at 214 degrees between two
 // adjacent frames, with two flips across +/-180. It is an orientation joint now.
-// A flip reads the same however finely it is sampled; a sweep shrinks with the
-// sample. The hand does turn 180 degrees when a target crosses the rail line -
-// it has to, to work on the far side - so the test is whether that turn is
-// continuous, which the coarse pass above cannot see at all: it steps straight
-// over the 158 mm band the turn happens in and reports a clean 180.
-const worstDense = Math.max(...dense);
-check("the hand's busiest turn is a sweep, not a jump (was 214 deg in one frame)",
-      worstDense < 50 && worstDense < busiest.dYaw / 2,
-      `${worstDense.toFixed(1)} deg per frame at 60 fps, against ${busiest.dYaw} deg ` +
-      `when sampled 8x coarser, around t=${busiest.t}`);
-// Where it turns, it turns one way. A reversal inside the sweep would mean the
-// solver was still picking between two branches rather than following geometry.
-const big = dense.map((v, i) => [v, i]).filter(([v]) => v > 5).map(([, i]) => i);
-const contiguous = big.length === 0 || big[big.length - 1] - big[0] === big.length - 1;
-check("and it turns through the crossing in one continuous run of frames",
-      contiguous, `${big.length} frames of turn, ` +
-      (contiguous ? "contiguous" : "split into separate bursts"));
+check("the hand never jumps: its busiest turn at 60 fps (was 214 deg in one frame)",
+      yawRun.worst < 25, `${yawRun.worst} deg between frames, at t=${yawRun.at}`);
+const degOf = r => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) * 180 / Math.PI;
+check("the hand leaves park at the heading the rig rests at, so it cannot snap there",
+      yawRun.exitFirst !== null && degOf(yawRun.exitFirst - yawRun.parkedYaw) < 1,
+      `ramp starts at ${(yawRun.exitFirst * 180 / Math.PI).toFixed(1)} deg, ` +
+      `rest pose holds ${(yawRun.parkedYaw * 180 / Math.PI).toFixed(1)} deg`);
+check("and it comes back to that same heading at the end of the run",
+      yawRun.returnLast !== null && degOf(yawRun.returnLast - yawRun.parkedYaw) < 1,
+      `ends at ${(yawRun.returnLast * 180 / Math.PI).toFixed(1)} deg`);
+
+check("the column never travels into the scenery (it used to, at every device)",
+      clash.hits.length === 0,
+      clash.hits.length ? `${clash.hits.length} clashes, e.g. ${clash.hits.slice(0, 4).join("; ")}`
+                        : `clear at every target, against ${clash.scen} scenery meshes`);
 
 // A plate is only held if it is between the fingers. Measured in the wrist's own
 // frame: x is along the hand, y across the jaw, z the grip plane.

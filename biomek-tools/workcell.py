@@ -101,6 +101,22 @@ class Arm:
         # Carriage travel, as deck millimetres.
         self.x_min = frame.model_to_deck(a["rail"]["root_x_min"], 0.0)[0]
         self.x_max = frame.model_to_deck(a["rail"]["root_x_max"], 0.0)[0]
+        # ...and then the stretch of it the COLUMN can use, which is shorter.
+        # The column is about a metre tall and travels with the carriage, so the
+        # rail is only usable where the column has somewhere to be. In this cell
+        # the shelving tower and its instruments stand on the rail's own line, so
+        # the carriage has to stop short of them and the arm spends reach on the
+        # rest. The viewer measures this window off the scenery at load
+        # (railClearance in pf400.js); it is recorded in the workcell file so the
+        # two agree, and absent it the full travel is assumed.
+        clear = meas.get("carriage_clear_deck_x_mm")
+        self.clear_source = "no clearance recorded; assuming the whole rail"
+        if clear:
+            lo = self.x_min if clear[0] is None else max(self.x_min, clear[0])
+            hi = self.x_max if clear[1] is None else min(self.x_max, clear[1])
+            if lo < hi:
+                self.x_min, self.x_max = lo, hi
+                self.clear_source = "measured off the scenery in the viewer"
 
     def check(self, x, y):
         """Can the arm put its gripper at deck (x, y), in mm?
@@ -115,7 +131,8 @@ class Arm:
         if hi < self.x_min or lo > self.x_max:
             return False, 0.0, (
                 f"deck x = {x:.0f} mm wants the carriage between {lo:.0f} and {hi:.0f} mm, "
-                f"outside the rail's {self.x_min:.0f}..{self.x_max:.0f} mm of travel")
+                f"outside the {self.x_min:.0f}..{self.x_max:.0f} mm the carriage can use "
+                f"({self.clear_source})")
         if dy < self.rmin:
             # Too square-on to fold the elbow; the carriage has to stand off in x.
             off = math.sqrt(self.rmin ** 2 - dy ** 2)

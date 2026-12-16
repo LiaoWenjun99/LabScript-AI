@@ -149,7 +149,13 @@
       degree of freedom the solver had been wandering in at up to <b>214&deg; between adjacent
       frames</b>, and it makes the two-link reach exact in closed form. A carried plate turns
       with the hand and is checked to be <i>between the fingers</i>, not near them.
-      Arm geometry is pinned by <code>biomek-tools/check_arm.mjs</code>.</div>
+      Because the column travels with the carriage, the rail is only usable where the column has
+      somewhere to be: the shelving tower and its instruments stand on the rail's own line from
+      deck x&nbsp;=&nbsp;1622&nbsp;mm, so the carriage stops at <b>1525&nbsp;mm</b> and the arm
+      spends reach on the rest. That window is measured off the scenery at load, not typed, and
+      <code>workcell.py</code> checks against the same figure. Nothing is lost by it: the furthest
+      nest is 522&nbsp;mm from the last clear carriage position.
+      Arm geometry is pinned by <code>biomek-tools/check_arm.mjs</code> &mdash; 27 checks.</div>
   </aside>
   <script type="importmap">
   { "imports": { "three": "./vendor/three.module.js" } }

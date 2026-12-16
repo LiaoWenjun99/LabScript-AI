@@ -3,7 +3,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { buildLabware, setVolumes, buildSeal } from "./labware.js";
 import { armDriver } from "./arm.js";
 import { buildSpan8Pod } from "./span8.js";
-import { buildPF400, hideStandIn } from "./pf400.js";
+import { buildPF400, hideStandIn, railClearance } from "./pf400.js";
 
 window.addEventListener("error", e => {
   const s = document.getElementById("subtitle");
@@ -697,11 +697,13 @@ function applyPose() {
   const ap = armPoseAt(now);
   for (const d of armDrivers) {
     if (!ap.tcp) { d.park(); continue; }
-    // Part-way out of (or back into) rest: aim at a point on the way there.
-    const goal = (ap.blend === undefined || ap.blend >= 1 || !d.parkedTcp)
-      ? ap.tcp
-      : d.parkedTcp.clone().lerp(ap.tcp, ap.blend);
-    d.reach(goal);
+    // Part-way out of (or back into) rest: aim at a point on the way there, and
+    // turn the hand over the whole ramp rather than letting it follow the moving
+    // goal, which used to leave it still for most of the ramp and then sweep 180
+    // degrees in a tenth of a second. See rampHeading in arm.js.
+    const ramp = (ap.blend === undefined || !d.parkedTcp) ? 1 : ap.blend;
+    const goal = ramp >= 1 ? ap.tcp : d.parkedTcp.clone().lerp(ap.tcp, ramp);
+    d.reach(goal, ramp >= 1 ? undefined : d.rampHeading(ap.tcp, ramp));
   }
   // The hand's heading is only known once it has moved, so the plate's yaw is
   // taken from the arm after it reaches, not guessed before. three.js rotation.y
@@ -829,8 +831,27 @@ function rebuildArm(m) {
   console.info(`replaced the stand-in PF400: hid ${gone.armMeshes} meshes ` +
                `(${gone.armTris} triangles, of which ${gone.decalTris} were printed text) ` +
                `and ${gone.scenery} photo-traced column meshes the enclosure was holding`);
+  const col = armRoot.getObjectByName("pf400__column");
+  // applyTransform has just rescaled the whole scene and nothing has flushed it,
+  // so every world matrix below m is stale. railClearance compares world boxes
+  // across the scene, which silently measures the unscaled model without this.
+  m.updateMatrixWorld(true);
+  const clear = railClearance(THREE, m, armRoot, col);
+  if (clear && !clear.blocked && (isFinite(clear.min) || isFinite(clear.max))) {
+    ARM_CLEAR_X = [clear.min, clear.max];
+    const span = v => (isFinite(v) ? v.toFixed(0) + " mm" : "the rail's own end");
+    console.info(`the column can travel from ${span(clear.min)} to ${span(clear.max)}; ` +
+                 `${clear.count} scenery meshes stand in the rest of the rail, including ` +
+                 `${clear.blockers.slice(0, 3).join(", ")}`);
+  } else if (clear && clear.blocked) {
+    console.warn("the park position itself is obstructed; leaving the carriage unconstrained");
+  }
   return built;
 }
+
+// The stretch of rail the column can actually travel, measured at load from the
+// scenery around it. Null until a view that contains the arm has been loaded.
+let ARM_CLEAR_X = null;
 
 async function setView(key) {
   const spec = SHELLS[key];
@@ -859,6 +880,7 @@ async function setView(key) {
         railMin_m: (rail.root_x_min ?? -1.3) - (WORKCELL.arm?.root?.[0] ?? -0.2),
         railMax_m: (rail.root_x_max ?? 0.9) - (WORKCELL.arm?.root?.[0] ?? -0.2),
         rmin_mm: (WORKCELL.arm?.planar_reach_m?.min ?? 0.079) * 1000,
+        clearX_mm: ARM_CLEAR_X,
       });
       if (a) { arms[key] = a; armDrivers.push(a); }
       applyPose();

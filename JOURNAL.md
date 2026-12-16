@@ -1,6 +1,6 @@
 # Biomek i7 virtual cell — work journal
 
-**2026-12-11 to 2026-12-14.** Covers `biomek-viewer/`, `biomek-tools/` and `renders/`. Nothing in
+**2026-12-11 to 2026-12-15.** Covers `biomek-viewer/`, `biomek-tools/` and `renders/`. Nothing in
 upstream LabscriptAI was modified. Sections 0–9 are the first day; 10 and 11 are the second; 12 is
 the third, prompted by lab video of the real cell. 11.4–11.5 revise findings the earlier sections
 state confidently and wrongly, and 12 does the same to 11.2 — where they do, the earlier text
@@ -221,7 +221,7 @@ Every number below was produced by a command in this session, not from memory.
 | Reservoir arithmetic | 120000 → 105600 µL after one 96 × 150 µL aspirate |
 | Labware state | tips@TL1 liq=0; reservoir liq=1; AssayPlate **0 → 96** liquid instances at dispense; SEAL appears at t=60 |
 | Negative cases | **8 of 8 behaved as expected** |
-| Arm geometry, drawn shells + 1400 frames of motion, in-browser | **25/25** — `check_arm.mjs`, see 11.4–11.5 and 12.7 |
+| Arm geometry, drawn shells + 1400 frames of motion, in-browser | **27/27** — `check_arm.mjs`, see 11.4–11.5, 12.7 and 12.9 |
 | Regression suite | **36/36 as expected**, exit 0 |
 
 The 8 negative cases: pipetting a sealed plate → FAIL. Pipetting an off-deck plate → FAIL.
@@ -850,15 +850,13 @@ turn happens in and reporting a clean 180°, because **a jump and a sweep look i
 sample is wider than the sweep**. The committed check now samples the busiest moment at 60 fps and
 asserts the step *shrinks* with the sample, which is the thing that actually distinguishes them.
 
-Honest limitation while I am here: 44.5° per frame is about 2,700°/s, faster than a real wrist.
-The viewer animates transport as an arc between nests and **does not model joint rate limits**;
-the path sets that speed, not the solver. It happens once, on the return to park, with nothing in
-the gripper.
+That left a real complaint, which 12.9 fixes: 44.5° per frame is about 2,700°/s, faster than any
+wrist, and it reads as a snap at park.
 
 ### 12.7 Verified
 
-`node biomek-tools/check_arm.mjs` — **25/25**, up from 15. The ten new ones pin what used to be
-true only by inspection:
+`node biomek-tools/check_arm.mjs` — **27/27**, up from 15 (25 before 12.9). The twelve new ones pin what used
+to be true only by inspection (the last two arrived with 12.9):
 
 | check | result |
 |---|---|
@@ -872,6 +870,8 @@ true only by inspection:
 | a carried plate is *between* the fingers | 77 carried frames, all in the jaw |
 | a plate in the jaws turns with the hand | 37 frames aligned |
 | a plate off the gripper sits square to the deck | 56 frames, worst \|yaw\| 0.0 |
+| the hand leaves and re-enters park at the rest heading | 0.0° against the rig's 0.0° |
+| the column never travels into the scenery | clear at every target, against 1,249 meshes |
 
 Unchanged and re-run: reach 579 mm, shoulder at deck y 1082.9 and invariant under carriage travel,
 front row 510.9 mm with 68.1 mm spare, row 2 correctly out at 615.0 mm, all four device nests in
@@ -881,6 +881,67 @@ reach, zero solver discontinuities in 1,400 frames, median miss 0.00 mm, four ca
 Also re-run and unchanged: `regression.py` **36/36**, `check_viewer_span8.mjs` **43/43**, all four
 views on both runs loading with **zero page errors**. Nothing in the simulator, the calibration or
 the reach check was touched by any of this.
+
+### 12.9 Two faults the rebuild introduced, found by looking at it
+
+Both reported from a screenshot, and both real.
+
+**The column was travelling into the furniture.** Making the column travel with the carriage is
+mechanically right — it is bolted to it — but the `.blend`'s own layout does not allow it. The
+shelving tower and the instruments on it stand **on the rail's line**, sharing the column's z
+band, from deck x = 1622 mm, with obstructions as low as y = −133 mm. The carriage rule puts the
+shoulder over the target's x, so serving any device drove a metre of column through a shelf, an
+XPeel, a tray tunnel and nine other things. Measured: **35 intersections** across the four device
+targets.
+
+This was invisible before only because the thing that travelled was the 628 mm stand-in while the
+full-height column stood still in the scenery, where it was clear of everything.
+
+The fix is not to shorten the column — obstacles start below the rail — but to stop the carriage
+short and spend reach on the rest, which the arm has. `railClearance` in `pf400.js` sweeps the
+column's own footprint against every visible scenery mesh at load and returns the widest clear run
+of rail containing the park position: **x ≤ 1525 mm**, with a 12 mm margin, against 30 blockers.
+Nothing became unreachable — the furthest nest, `green_unit`, is 522 mm from the last clear
+carriage position against a 579 mm arm. Measured again: **0 intersections**.
+
+It is measured rather than typed because a figure like 1525 mm is exactly the sort of constant
+that rots the moment the `.blend` changes. The window is recorded in `workcell_nus.json` as
+`calibration.measured.carriage_clear_deck_x_mm` and **`workcell.py` now reads it too**, so the
+simulator's reach check and the viewer agree on where the carriage can be — the disagreement
+§11.5 closed stays closed. Both now report the same window, −141 … 1525 mm.
+
+> Worth recording: `railClearance` first reported that the park position itself was obstructed.
+> It was not. `applyTransform` had just rescaled the whole scene and nothing had flushed it, so
+> every world matrix below it was stale and the measurement was being taken against the *unscaled*
+> model. One `updateMatrixWorld(true)`. A geometric test that silently measures the wrong frame is
+> the same class of bug as §11.5's unit mismatch, which is sobering.
+
+**And I had missed a tenth mesh.** `hideStandIn` matched `Long_column_*` and
+`Photographed_visible_vertical_*`, which is nine of the photo-traced column's parts. The tenth is
+`Column_upper_end_cap` — same assembly, different prefix — so the cap stayed behind, capping a
+column that was no longer there.
+
+**The hand snapped at park.** Separate fault, same report. The hand's heading was taken from the
+goal, and on the park ramp the goal slides from a nest to the rest pose, crossing the rail line.
+Two consequences: the heading jumped 90° the instant the ramp began, because the rest pose's 0°
+is not the heading any goal implies; and it then sat still for most of the ramp before sweeping
+180° in about a tenth of a second.
+
+The heading now comes from where the ramp **ends**, not from the goal sliding along it:
+`rampHeading` interpolates from the rest pose's own heading to the heading the first job needs,
+across the whole ramp. At u = 0 that reproduces the rest pose exactly, so there is nothing left to
+snap, and the same turn is spread over 0.8 s instead of 0.1 s. Measured at 60 fps:
+
+| | before | after |
+|---|---|---|
+| worst turn between frames, whole run | 44.5° | **18.5°** |
+| leaving park | 90° in one frame | **1.4°/frame**, 0° → −90° |
+| returning to park | 180° over ~6 frames | **2.8°/frame**, −90° → 0° |
+
+Both ramps now begin and end at the heading the rig actually rests at, which `check_arm.mjs`
+asserts rather than leaving to the eye. 25 → **27 checks**, the two new ones being the park
+headings and a column-clash audit that reaches every target in the run and intersects the column
+against all 1,249 visible scenery meshes.
 
 ### 12.8 Still open, from the video
 
@@ -980,7 +1041,7 @@ python -I biomek-tools/simulate_method.py biomek-viewer/method_i7_span8_cherrypi
 # everything, before changing any of it
 python -I biomek-tools/regression.py                       # 36/36, exit 0
 node biomek-tools/check_viewer_span8.mjs                   # 43/43, needs the server up
-node biomek-tools/check_arm.mjs                            # 25/25, needs the server up
+node biomek-tools/check_arm.mjs                            # 27/27, needs the server up
 ```
 
 The two `.mjs` checks need playwright and an installed chromium. If node cannot resolve it,
